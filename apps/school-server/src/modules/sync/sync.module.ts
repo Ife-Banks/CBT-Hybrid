@@ -27,6 +27,7 @@ import { SchoolConfigService } from '../../common/config/school-config.service';
 import { ExamModule } from '../exam/exam.module';
 import { SetupModule } from '../setup/setup.module';
 import { SyncSigner } from './sync-signer';
+import { BackupUploadService } from './backup-upload.service';
 
 /**
  * Sync agent module (Phase 7/8). Beyond the push/pull cycle it owns the Phase 8
@@ -40,6 +41,7 @@ import { SyncSigner } from './sync-signer';
     SyncService,
     SyncSigner,
     HttpClient,
+    BackupUploadService,
     SyncScopeService,
     SyncProgressService,
     SyncMetricsService,
@@ -55,6 +57,6 @@ import { SyncSigner } from './sync-signer';
     SchoolConfigService,
     DrizzleSqliteService,
   ],
-  exports: [SyncService, SyncSigner],
+  exports: [SyncService, SyncSigner, HttpClient, BackupUploadService],
 })
 export class SyncModule {}

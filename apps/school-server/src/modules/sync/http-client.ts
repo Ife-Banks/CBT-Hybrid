@@ -30,24 +30,46 @@ export class HttpClient {
     return this.send<T>('POST', url, JSON.stringify(body));
   }
 
-  private async send<T>(
-    method: 'GET' | 'POST',
+  /**
+   * Upload raw bytes. Backups go up as `application/octet-stream` so the cloud
+   * can hash the exact bytes it received (API spec 13.9); the signature covers
+   * the same bytes as `body_bytes_on_the_wire`.
+   */
+  async put(
     url: string,
-    payload: string | null,
+    bytes: Buffer,
+    headers: Record<string, string> = {},
+    timeoutMs = 0,
+  ): Promise<HttpResponse<null>> {
+    return this.send<null>('PUT', url, bytes, headers, timeoutMs);
+  }
+
+  private async send<T>(
+    method: 'GET' | 'POST' | 'PUT',
+    url: string,
+    payload: string | Buffer | null,
+    extraHeaders: Record<string, string> = {},
+    timeoutMs = 0,
   ): Promise<HttpResponse<T>> {
     try {
       this.logger.debug(`${method} ${url}`);
-      const headers: Record<string, string> = { ...(await this.signer.headers(method, url, payload)) };
-      if (payload !== null) headers['Content-Type'] = 'application/json';
+      const headers: Record<string, string> = {
+        ...(await this.signer.headers(method, url, payload)),
+        ...extraHeaders,
+      };
+      if (typeof payload === 'string') headers['Content-Type'] = 'application/json';
+      if (Buffer.isBuffer(payload)) headers['Content-Type'] = 'application/octet-stream';
 
       const response = await fetch(url, {
         method,
         headers,
         ...(payload !== null ? { body: payload } : {}),
+        ...(timeoutMs > 0 ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
       });
       const serverTime = response.headers.get(SYNC_HEADERS.serverTime);
       await this.signer.observeServerTime(serverTime);
-      const data = response.ok ? await response.json().catch(() => null) : null;
+      const data =
+        response.ok && response.status !== 204 ? await response.json().catch(() => null) : null;
 
       if (!response.ok) {
         return { ok: false, error: `HTTP ${response.status}`, status: response.status, serverTime };

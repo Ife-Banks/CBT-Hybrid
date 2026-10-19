@@ -19,6 +19,7 @@ import * as schema from '../../shared/database/schema';
 import { DrizzleCatalogRepository } from '../exam/repositories/drizzle-catalog.repository';
 import { DrizzleMetaRepository } from '../exam/repositories/drizzle-meta.repository';
 import { createInMemoryDb, type InMemoryDb } from '../sync/testing/in-memory-db';
+import type { BackupUploadService } from '../sync/backup-upload.service';
 import { DrizzleBackupRepository } from './drizzle-backup.repository';
 import { BackupService, type BackupTrigger } from './backup.service';
 
@@ -35,6 +36,13 @@ describe('BackupService', () => {
   let scratch: string;
   let dataDir: string;
   let backupsDir: string;
+  let uploads: { upload: ReturnType<typeof vi.fn> };
+
+  beforeEach(() => {
+    uploads = {
+      upload: vi.fn(async () => ({ uploaded: false, skipped: true, detail: 'test' })),
+    };
+  });
 
   function build(overrides: Record<string, unknown> = {}) {
     const config = {
@@ -52,7 +60,15 @@ describe('BackupService', () => {
       isOfflineMode: () => false,
       ...overrides,
     } as unknown as SchoolConfigService;
-    return new BackupService(repository, meta, catalog, elevation, drizzle, config);
+    return new BackupService(
+      repository,
+      meta,
+      catalog,
+      elevation,
+      drizzle,
+      config,
+      uploads as unknown as BackupUploadService,
+    );
   }
 
   /** Freeze the service clock so the nightly timer is testable. */
@@ -414,5 +430,27 @@ describe('BackupService', () => {
 
     expect(first.name).not.toBe(second.name);
     expect(localBackups().sort()).toEqual([first.name, second.name].sort());
+  });
+
+  it('copies a finished backup to the cloud without blocking the backup', async () => {
+    const service = withClock(build(), '2026-10-18T22:00:00');
+
+    const entry = await service.createBackup('nightly');
+
+    await vi.waitFor(() => expect(uploads.upload).toHaveBeenCalledTimes(1));
+    expect(uploads.upload).toHaveBeenCalledWith(
+      expect.objectContaining({ name: entry.name, location: 'local', sha256: entry.sha256 }),
+    );
+  });
+
+  it('still returns the backup when the upload throws', async () => {
+    uploads.upload.mockRejectedValue(new Error('cloud is offline'));
+    const service = withClock(build(), '2026-10-18T22:00:00');
+
+    const entry = await service.createBackup('manual');
+
+    expect(entry.ok).toBe(true);
+    expect(existsSync(entry.path)).toBe(true);
+    await vi.waitFor(() => expect(uploads.upload).toHaveBeenCalled());
   });
 });

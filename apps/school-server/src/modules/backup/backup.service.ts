@@ -25,6 +25,7 @@ import { backupName } from '../../common/fs/backup-name';
 import { problem } from '../../common/http/problem';
 import { ELEVATION_RUNNER, type ElevationRunner } from '../../common/process/elevation.runner';
 import { DrizzleSqliteService } from '../../shared/database/drizzle-sqlite.service';
+import { BackupUploadService } from '../sync/backup-upload.service';
 import {
   CATALOG_REPOSITORY,
   type CatalogRepository,
@@ -117,6 +118,7 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
     @Inject(ELEVATION_RUNNER) private readonly elevation: ElevationRunner,
     private readonly drizzle: DrizzleSqliteService,
     private readonly config: SchoolConfigService,
+    private readonly uploads: BackupUploadService,
   ) {}
 
   onModuleInit(): void {
@@ -182,7 +184,7 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
     this.pruneLocalBackups();
 
     this.logger.log(`Backup (${trigger}) written: ${target} (${bytes ?? 0} bytes)`);
-    return {
+    const entry: BackupEntry = {
       name: basename(target),
       path: target,
       location: 'local',
@@ -192,6 +194,29 @@ export class BackupService implements OnModuleInit, OnModuleDestroy {
       ok: true,
       exists: true,
     };
+
+    // Best effort and deliberately not awaited: an offline cloud must never
+    // delay the backup itself (API spec 13.9, US-15.4).
+    void this.uploadToCloud(entry);
+    return entry;
+  }
+
+  /** Copy one backup to the cloud; failures are logged, never thrown. */
+  private async uploadToCloud(entry: BackupEntry): Promise<void> {
+    try {
+      const outcome = await this.uploads.upload(entry);
+      if (outcome.uploaded) {
+        this.logger.log(`Backup ${entry.name} copied to the cloud`);
+      } else if (outcome.skipped) {
+        this.logger.debug(`Backup ${entry.name} not uploaded: ${outcome.detail}`);
+      } else {
+        this.logger.warn(`Backup ${entry.name} not uploaded: ${outcome.detail}`);
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Backup upload failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   /** Every backup file the console can offer, newest first. */

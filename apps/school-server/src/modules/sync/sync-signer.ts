@@ -35,7 +35,11 @@ export class SyncSigner {
   ) {}
 
   /** Signature headers for one request, or `{}` before activation. */
-  async headers(method: string, url: string, body?: string | null): Promise<SyncRequestHeaders> {
+  async headers(
+    method: string,
+    url: string,
+    body?: string | Buffer | null,
+  ): Promise<SyncRequestHeaders> {
     const keyId = await this.meta.get(META_KEYS.deviceKeyId);
     const secret = await this.secrets.load();
     if (!keyId || !secret) return {};
@@ -43,7 +47,7 @@ export class SyncSigner {
     const { pathname, search } = new URL(url);
     const timestamp = String(Math.floor(Date.now() / 1000));
     const nonce = randomBytes(16).toString('base64url');
-    const bytes = body ? Buffer.from(body, 'utf8') : null;
+    const bytes = typeof body === 'string' ? Buffer.from(body, 'utf8') : (body ?? null);
     const signature = signSyncRequest(secret, {
       method,
       pathAndQuery: `${pathname}${search}`,

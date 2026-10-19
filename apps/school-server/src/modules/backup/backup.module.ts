@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../../shared/database/database.module';
+import { SyncModule } from '../sync/sync.module';
 import {
   CATALOG_REPOSITORY,
   DrizzleCatalogRepository,
@@ -18,7 +19,7 @@ import { DrizzleBackupRepository } from './drizzle-backup.repository';
  * hands off to the elevated helper.
  */
 @Module({
-  imports: [DatabaseModule],
+  imports: [DatabaseModule, SyncModule],
   controllers: [BackupController],
   providers: [
     BackupService,
