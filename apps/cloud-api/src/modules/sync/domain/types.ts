@@ -36,6 +36,8 @@ export interface SchoolServerRecord {
   createdAt: Date;
   updatedAt: Date;
   revokedAt: Date | null;
+  /** The dead server this one replaced, if any (API spec 13.9). */
+  replacesDeviceId: string | null;
 }
 
 export interface CreateSchoolServerInput {
@@ -48,6 +50,7 @@ export interface CreateSchoolServerInput {
   osVersion: string | null;
   platform: string | null;
   arch: string | null;
+  replacesDeviceId?: string | null;
 }
 
 /** Normalised heartbeat fields; every field is optional (API spec 13.8). */

@@ -50,6 +50,7 @@ export function mapSchoolServer(row: SchoolServerRow): SchoolServerRecord {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     revokedAt: row.revokedAt,
+    replacesDeviceId: row.replacesDeviceId,
   };
 }
 

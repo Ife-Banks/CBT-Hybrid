@@ -4,7 +4,12 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ConfigService } from '../../common/config/config.service';
 import type { DeviceBackupRecord, SchoolServerRecord } from './domain/types';
-import { DEVICE_BACKUP_REPOSITORY, type DeviceBackupRepository } from './repositories';
+import {
+  DEVICE_BACKUP_REPOSITORY,
+  DEVICE_REPOSITORY,
+  type DeviceBackupRepository,
+  type DeviceRepository,
+} from './repositories';
 
 /** A stored backup, as needed to serve it back on download. */
 export interface StoredBackup {
@@ -14,6 +19,9 @@ export interface StoredBackup {
   path: string;
 }
 
+/** How far back a replacement chain is followed, guarding against a loop. */
+const MAX_REPLACEMENT_HOPS = 5;
+
 /** Uploads and downloads school-server backups (API spec 13.9). */
 @Injectable()
 export class SyncBackupService {
@@ -21,6 +29,7 @@ export class SyncBackupService {
 
   constructor(
     @Inject(DEVICE_BACKUP_REPOSITORY) private readonly backups: DeviceBackupRepository,
+    @Inject(DEVICE_REPOSITORY) private readonly devices: DeviceRepository,
     private readonly config: ConfigService,
   ) {}
 
@@ -62,10 +71,23 @@ export class SyncBackupService {
     return { name, sha256, sizeBytes: bytes.length, path: absolute };
   }
 
-  /** The most recent backup for a device, or null when none was uploaded. */
+  /**
+   * The most recent backup for a device, or null when none was uploaded.
+   *
+   * A replacement server asks for this right after activation, before it has
+   * uploaded anything of its own. It follows the `replacesDeviceId` chain so it
+   * receives the dead server's last backup (API spec 13.9).
+   */
   async latest(deviceId: string): Promise<StoredBackup | null> {
-    const record = await this.backups.findLatest(deviceId);
-    return record ? this.toStored(record) : null;
+    for (let hop = 0; hop < MAX_REPLACEMENT_HOPS; hop += 1) {
+      const record = await this.backups.findLatest(deviceId);
+      if (record) return this.toStored(record);
+      const device = await this.devices.findById(deviceId);
+      const previous = device?.replacesDeviceId ?? null;
+      if (!previous || previous === deviceId) return null;
+      deviceId = previous;
+    }
+    return null;
   }
 
   /** Backups a device has uploaded, newest first (API spec 12.2). */

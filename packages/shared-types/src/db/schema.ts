@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, integer, boolean, pgEnum, index, unique, jsonb, primaryKey, numeric } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, integer, boolean, pgEnum, index, unique, jsonb, primaryKey, numeric, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql, eq } from 'drizzle-orm';
 
 // Enums - aligned with Phase 2 domain types
@@ -672,6 +672,11 @@ export const schoolServers = pgTable('school_servers', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  // Set when this server was activated to replace a dead one, so the cloud can
+  // serve that server's last backup to the replacement (API spec 13.9).
+  replacesDeviceId: text('replaces_device_id').references((): AnyPgColumn => schoolServers.id, {
+    onDelete: 'set null',
+  }),
 }, (table) => ({
   schoolIdx: index('idx_school_servers_school').on(table.schoolId),
   statusIdx: index('idx_school_servers_status').on(table.status),

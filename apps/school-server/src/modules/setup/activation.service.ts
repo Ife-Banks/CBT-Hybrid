@@ -127,6 +127,9 @@ export class ActivationService {
       META_KEYS.syncIntervalSeconds,
       String(issued.sync_interval_seconds ?? DEFAULT_SYNC_INTERVAL_SECONDS),
     );
+    // Remember that the cloud holds the dead server's backup so the wizard can
+    // offer the restore (API spec 13.9).
+    await this.meta.set(META_KEYS.restoreAvailable, String(issued.restore_available ?? false));
     if (issued.initial_cursor !== undefined) {
       await this.meta.set(META_KEYS.initialCursor, String(issued.initial_cursor));
     }

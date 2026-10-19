@@ -25,9 +25,10 @@ import { SYNC_RETRY_REPOSITORY } from './repositories/sync-retry.repository';
 import { DrizzleSyncRetryRepository } from './repositories/drizzle-sync-retry.repository';
 import { SchoolConfigService } from '../../common/config/school-config.service';
 import { ExamModule } from '../exam/exam.module';
-import { SetupModule } from '../setup/setup.module';
+import { DeviceSecretModule } from '../setup/device-secret.module';
 import { SyncSigner } from './sync-signer';
 import { BackupUploadService } from './backup-upload.service';
+import { CloudRestoreService } from './cloud-restore.service';
 
 /**
  * Sync agent module (Phase 7/8). Beyond the push/pull cycle it owns the Phase 8
@@ -35,13 +36,14 @@ import { BackupUploadService } from './backup-upload.service';
  * retry history and cross-school scoping.
  */
 @Module({
-  imports: [ExamModule, SetupModule],
+  imports: [ExamModule, DeviceSecretModule],
   controllers: [SyncController],
   providers: [
     SyncService,
     SyncSigner,
     HttpClient,
     BackupUploadService,
+    CloudRestoreService,
     SyncScopeService,
     SyncProgressService,
     SyncMetricsService,
@@ -57,6 +59,6 @@ import { BackupUploadService } from './backup-upload.service';
     SchoolConfigService,
     DrizzleSqliteService,
   ],
-  exports: [SyncService, SyncSigner, HttpClient, BackupUploadService],
+  exports: [SyncService, SyncSigner, HttpClient, BackupUploadService, CloudRestoreService],
 })
 export class SyncModule {}

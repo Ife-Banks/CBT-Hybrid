@@ -36,6 +36,7 @@ function device(overrides: Partial<SchoolServerRecord> = {}): SchoolServerRecord
     createdAt: new Date(0),
     updatedAt: new Date(0),
     revokedAt: null,
+    replacesDeviceId: null,
     ...overrides,
   };
 }

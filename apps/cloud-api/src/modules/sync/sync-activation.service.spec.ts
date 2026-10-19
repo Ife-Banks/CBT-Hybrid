@@ -57,6 +57,7 @@ function device(overrides: Partial<SchoolServerRecord> = {}): SchoolServerRecord
     createdAt: new Date(0),
     updatedAt: new Date(0),
     revokedAt: null,
+    replacesDeviceId: null,
     ...overrides,
   };
 }
@@ -285,6 +286,8 @@ describe('SyncActivationService (API spec 12.2, 13.3)', () => {
     const result = await service.activate({ activation_code: issued.code }, now);
     expect(result.restore_available).toBe(true);
     expect(devices.rows.find((row) => row.id === 'dev-old')?.status).toBe('revoked');
+    // The link must survive so 13.9 can serve the old server's last backup.
+    expect(devices.rows.find((row) => row.id === result.device_id)?.replacesDeviceId).toBe('dev-old');
   });
 
   it('reports no restore when the replaced device has no backup', async () => {

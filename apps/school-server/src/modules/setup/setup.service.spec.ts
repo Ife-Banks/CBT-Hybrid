@@ -1,11 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HttpException } from '@nestjs/common';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SchoolConfigService } from '../../common/config/school-config.service';
+import type { BackupService } from '../backup/backup.service';
 import { DrizzleMetaRepository } from '../exam/repositories/drizzle-meta.repository';
 import { META_KEYS } from '../exam/repositories/meta.repository';
+import type { CloudRestoreService } from '../sync/cloud-restore.service';
 import { createInMemoryDb, type InMemoryDb } from '../sync/testing/in-memory-db';
 import { SetupService } from './setup.service';
 
@@ -14,6 +16,12 @@ describe('SetupService', () => {
   let meta: DrizzleMetaRepository;
   let service: SetupService;
   let scratch: string;
+  let backups: { restore: ReturnType<typeof vi.fn> };
+  let restore: {
+    downloadLatest: ReturnType<typeof vi.fn>;
+    rememberIdentity: ReturnType<typeof vi.fn>;
+    applyRememberedIdentity: ReturnType<typeof vi.fn>;
+  };
 
   async function codeOf(promise: Promise<unknown>): Promise<unknown> {
     const error = (await promise.catch((caught: unknown) => caught)) as HttpException;
@@ -29,7 +37,30 @@ describe('SetupService', () => {
       dataDir: scratch,
       cloudSyncUrl: undefined,
     } as unknown as SchoolConfigService;
-    service = new SetupService(meta, config);
+    backups = {
+      restore: vi.fn(async () => ({
+        status: 'restoring',
+        source: 'staged.db',
+        command_file: 'restore.cmd',
+        safety_dir: scratch,
+      })),
+    };
+    restore = {
+      downloadLatest: vi.fn(async () => ({
+        name: 'school-20261019-220000.db',
+        path: join(scratch, 'school-20261019-220000.db'),
+        sha256: 'a'.repeat(64),
+        bytes: 10,
+      })),
+      rememberIdentity: vi.fn(async () => join(scratch, 'restore-identity.json')),
+      applyRememberedIdentity: vi.fn(async () => false),
+    };
+    service = new SetupService(
+      meta,
+      config,
+      backups as unknown as BackupService,
+      restore as unknown as CloudRestoreService,
+    );
   });
 
   afterEach(() => {
@@ -111,5 +142,33 @@ describe('SetupService', () => {
     expect(shortcut.bat).toContain(`set "SERVER=${shortcut.url}"`);
     expect(shortcut.bat).toContain('%COMPUTERNAME%');
     expect(shortcut.bat_filename).toBe('SchoolCBT-Exam.bat');
+  });
+
+  it('offers a cloud restore only when activation reported one', async () => {
+    expect((await service.getStatus()).restore_available).toBe(false);
+
+    await meta.set(META_KEYS.restoreAvailable, 'true');
+    expect((await service.getStatus()).restore_available).toBe(true);
+  });
+
+  it('refuses to restore from the cloud when none is available', async () => {
+    expect(await codeOf(service.restoreFromCloud())).toBe('CONFLICT');
+    expect(restore.downloadLatest).not.toHaveBeenCalled();
+  });
+
+  it('downloads the cloud backup and hands it to the guarded restore', async () => {
+    await meta.set(META_KEYS.restoreAvailable, 'true');
+
+    const result = await service.restoreFromCloud();
+
+    expect(restore.downloadLatest).toHaveBeenCalledTimes(1);
+    expect(restore.rememberIdentity).toHaveBeenCalledTimes(1);
+    expect(backups.restore).toHaveBeenCalledWith(join(scratch, 'school-20261019-220000.db'));
+    expect(result).toMatchObject({ status: 'restoring' });
+  });
+
+  it('re-applies the saved identity on startup', async () => {
+    await service.onModuleInit();
+    expect(restore.applyRememberedIdentity).toHaveBeenCalledTimes(1);
   });
 });

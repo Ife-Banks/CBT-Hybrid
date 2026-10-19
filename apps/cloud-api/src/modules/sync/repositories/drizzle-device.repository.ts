@@ -46,6 +46,7 @@ export class DrizzleDeviceRepository implements DeviceRepository {
         osVersion: input.osVersion,
         platform: input.platform,
         arch: input.arch,
+        replacesDeviceId: input.replacesDeviceId ?? null,
         lastSeenAt: new Date(),
       })
       .returning();

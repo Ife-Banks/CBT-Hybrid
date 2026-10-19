@@ -112,6 +112,7 @@ export class SyncActivationService {
       osVersion: str(platform?.os_version),
       platform: str(platform?.os),
       arch: str(platform?.arch),
+      replacesDeviceId: record.replacesDeviceId,
     });
 
     await this.codes.markUsed(record.id, device.id, now);

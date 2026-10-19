@@ -58,6 +58,15 @@ export class SetupController {
     return result;
   }
 
+  @Post('restore-from-cloud')
+  @HttpCode(202)
+  @ApiOperation({
+    summary: "Download the replaced server's last backup from the cloud and restore it",
+  })
+  restoreFromCloud() {
+    return this.setup.restoreFromCloud();
+  }
+
   @Get('lab-shortcut')
   @ApiOperation({ summary: 'Lab shortcut files (.url and kiosk .bat) for the lab PCs' })
   labShortcut() {

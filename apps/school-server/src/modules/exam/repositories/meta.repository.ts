@@ -18,6 +18,8 @@ export const META_KEYS = {
   initialCursor: 'initial_cursor',
   /** Clock offset against the cloud's X-Server-Time, in milliseconds (13.2). */
   clockOffsetMs: 'clock_offset_ms',
+  /** Set when activation says the cloud holds a backup to restore (13.9). */
+  restoreAvailable: 'restore_available',
   // In-app update (CBT-04 section 6.4).
   updateOffer: 'update_offer',
   updateCheckedAt: 'update_checked_at',

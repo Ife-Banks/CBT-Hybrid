@@ -1,0 +1,2 @@
+ALTER TABLE "school_servers" ADD COLUMN "replaces_device_id" text;--> statement-breakpoint
+ALTER TABLE "school_servers" ADD CONSTRAINT "school_servers_replaces_device_id_school_servers_id_fk" FOREIGN KEY ("replaces_device_id") REFERENCES "public"."school_servers"("id") ON DELETE set null ON UPDATE no action;

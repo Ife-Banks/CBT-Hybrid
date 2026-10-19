@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ConfigService } from '../../common/config/config.service';
 import type { DeviceBackupRecord, RecordBackupInput, SchoolServerRecord } from './domain/types';
-import type { DeviceBackupRepository } from './repositories';
+import type { DeviceBackupRepository, DeviceRepository } from './repositories';
 import { SyncBackupService } from './sync-backup.service';
 
 class FakeBackups implements DeviceBackupRepository {
@@ -46,7 +46,7 @@ class FakeBackups implements DeviceBackupRepository {
   }
 }
 
-function device(): SchoolServerRecord {
+function device(overrides: Partial<SchoolServerRecord> = {}): SchoolServerRecord {
   return {
     id: 'dev-1',
     schoolId: 'sch-1',
@@ -74,19 +74,47 @@ function device(): SchoolServerRecord {
     createdAt: new Date(0),
     updatedAt: new Date(0),
     revokedAt: null,
+    replacesDeviceId: null,
+    ...overrides,
   };
+}
+
+/** Only the lookup the backup service needs for the replacement chain. */
+class FakeDevices implements DeviceRepository {
+  readonly rows: SchoolServerRecord[] = [];
+
+  async findById(id: string): Promise<SchoolServerRecord | null> {
+    return this.rows.find((row) => row.id === id) ?? null;
+  }
+  async findByKeyId(): Promise<SchoolServerRecord | null> {
+    return null;
+  }
+  async create(): Promise<SchoolServerRecord> {
+    throw new Error('not used');
+  }
+  async recordHeartbeat(): Promise<void> {}
+  async revoke(): Promise<void> {}
+  async setPinResetPending(): Promise<void> {}
+  async listBySchool(): Promise<SchoolServerRecord[]> {
+    return [];
+  }
+  async listAll(): Promise<SchoolServerRecord[]> {
+    return [];
+  }
 }
 
 describe('SyncBackupService (API spec 13.9)', () => {
   let root: string;
   let backups: FakeBackups;
+  let devices: FakeDevices;
   let service: SyncBackupService;
 
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'cbt-sync-backups-'));
     backups = new FakeBackups();
+    devices = new FakeDevices();
     const config = { syncBackupDir: root, syncBackupKeep: 2 } as unknown as ConfigService;
-    service = new SyncBackupService(backups, config);
+    service = new SyncBackupService(backups, devices, config);
   });
 
   afterEach(() => {
@@ -131,6 +159,34 @@ describe('SyncBackupService (API spec 13.9)', () => {
     const latest = await service.latest('dev-1');
     expect(latest?.name).toBe('school-20261019-230000.db');
     expect(latest?.sizeBytes).toBe(3);
+  });
+
+  it('serves the replaced server’s backup to a replacement (13.9)', async () => {
+    devices.rows.push(
+      device({ id: 'old-1', keyId: 'k_old', status: 'revoked' }),
+      device({ id: 'new-1', keyId: 'k_new', replacesDeviceId: 'old-1' }),
+    );
+    await service.store(device({ id: 'old-1' }), 'school-20261019-220000.db', Buffer.from('old'));
+
+    const latest = await service.latest('new-1');
+    expect(latest?.name).toBe('school-20261019-220000.db');
+    expect(latest?.sizeBytes).toBe(3);
+  });
+
+  it('prefers the replacement’s own backup over the chain', async () => {
+    devices.rows.push(
+      device({ id: 'old-1', keyId: 'k_old', replacesDeviceId: null }),
+      device({ id: 'new-1', keyId: 'k_new', replacesDeviceId: 'old-1' }),
+    );
+    await service.store(device({ id: 'old-1' }), 'school-20261019-220000.db', Buffer.from('o'));
+    await service.store(device({ id: 'new-1' }), 'school-20261020-220000.db', Buffer.from('n'));
+
+    expect((await service.latest('new-1'))?.name).toBe('school-20261020-220000.db');
+  });
+
+  it('returns nothing when neither the device nor its chain has a backup', async () => {
+    devices.rows.push(device({ id: 'new-1', replacesDeviceId: 'gone' }));
+    await expect(service.latest('new-1')).resolves.toBeNull();
   });
 
   it('keeps only the configured number of backups, deleting the oldest file', async () => {
