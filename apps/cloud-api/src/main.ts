@@ -10,10 +10,16 @@ import { AppModule } from './app.module';
 import { ConfigService } from './common/config/config.service';
 import { problemRateLimitHandler } from './common/http/rate-limit.handler';
 import { requestIdMiddleware } from './common/middleware/request-id.middleware';
+import { serverTimeMiddleware } from './modules/sync/http/server-time.middleware';
 import { LoggerService } from './shared/logger/logger.service';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bufferLogs: true,
+    // Capture the exact body bytes so sync requests can be signature-verified
+    // against the wire payload (API spec 13.2).
+    rawBody: true,
+  });
 
   const config = app.get(ConfigService);
   const logger = app.get(LoggerService);
@@ -31,6 +37,13 @@ async function bootstrap(): Promise<void> {
   app.enableCors({ origin: config.corsOrigins, credentials: true });
   app.useBodyParser('json', { limit: config.get('BODY_LIMIT') });
   app.useBodyParser('urlencoded', { limit: config.get('BODY_LIMIT'), extended: true });
+  // Backups are streamed as opaque bytes with a much larger ceiling (13.9).
+  app.useBodyParser('raw', {
+    type: 'application/octet-stream',
+    limit: config.syncBackupLimit,
+  });
+  // Every sync response carries the server clock (API spec 13.2).
+  app.use('/api/v1/sync/v1', serverTimeMiddleware());
   app.use(
     rateLimit({
       windowMs: config.get('RATE_LIMIT_WINDOW_MS'),

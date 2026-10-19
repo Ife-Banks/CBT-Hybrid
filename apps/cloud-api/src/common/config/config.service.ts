@@ -117,4 +117,29 @@ export class ConfigService {
       .map((origin) => origin.trim())
       .filter((origin) => origin.length > 0);
   }
+
+  /** Interval announced to school servers at activation (API spec 13.3). */
+  get syncIntervalSeconds(): number {
+    return this.env.SYNC_INTERVAL_SECONDS;
+  }
+
+  /** How long a new activation code stays valid (API spec 12.2: 72 hours). */
+  get activationCodeTtlSeconds(): number {
+    return this.env.ACTIVATION_CODE_TTL_SECONDS;
+  }
+
+  /** Directory holding backups uploaded by school servers (API spec 13.9). */
+  get syncBackupDir(): string {
+    return this.env.SYNC_BACKUP_DIR;
+  }
+
+  /** Body size ceiling for a single uploaded backup. */
+  get syncBackupLimit(): string {
+    return this.env.SYNC_BACKUP_LIMIT;
+  }
+
+  /** Backups kept per device before the oldest are pruned. */
+  get syncBackupKeep(): number {
+    return this.env.SYNC_BACKUP_KEEP;
+  }
 }

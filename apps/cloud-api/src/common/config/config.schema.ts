@@ -95,6 +95,22 @@ export const EnvSchema = z
     CORS_ORIGINS: z.string().optional(),
     RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60_000),
     RATE_LIMIT_MAX: z.coerce.number().int().positive().default(100),
+
+    // Sync device lifecycle (API spec 12.2, 13.2, 13.3, 13.9)
+    /** Interval the cloud tells a school server to sync at (API spec 13.3). */
+    SYNC_INTERVAL_SECONDS: z.coerce.number().int().positive().default(300),
+    /** Activation codes are valid for 72 hours (API spec 12.2). */
+    ACTIVATION_CODE_TTL_SECONDS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(72 * 60 * 60),
+    /** Where uploaded school-server backups are stored. */
+    SYNC_BACKUP_DIR: z.string().default('./storage/sync-backups'),
+    /** Maximum size of a single uploaded backup. */
+    SYNC_BACKUP_LIMIT: z.string().default('256mb'),
+    /** How many backups to keep per device (API spec 13.9). */
+    SYNC_BACKUP_KEEP: z.coerce.number().int().positive().default(30),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production' && !env.SESSION_SECRET) {

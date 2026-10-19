@@ -21,6 +21,7 @@ export * from './config/redis';
 export * from './db/schema';
 export * from './errors/error-codes';
 export * from './permissions';
+export * from './sync/signing';
 export * from './util/ids';
 
 /** Semantic version placeholder for the package. */

@@ -11,6 +11,8 @@ export interface HttpRequest {
   headers: Record<string, string | string[] | undefined>;
   /** Parsed cookies, attached lazily by {@link parseCookies}. */
   cookies?: Record<string, string>;
+  /** Exact body bytes on the wire, captured when the app is created with `rawBody: true`. */
+  rawBody?: Buffer;
   /** Client IP, as reported by Express. */
   ip?: string;
   /** Correlation id attached by the logging interceptor. */

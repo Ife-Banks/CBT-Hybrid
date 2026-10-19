@@ -37,6 +37,10 @@ export const notificationStatusEnum = pgEnum('notification_status', ['queued', '
 // Phase 9B: Audit log (API spec 11.4, US-16.1)
 export const auditOutcomeEnum = pgEnum('audit_outcome', ['success', 'failure']);
 
+// Sync lifecycle enums (API spec 12.2 and 13.3)
+export const schoolServerStatusEnum = pgEnum('school_server_status', ['active', 'revoked']);
+export const releaseChannelEnum = pgEnum('release_channel', ['stable', 'beta']);
+
 // Schools table
 export const schools = pgTable('schools', {
   id: text('id').primaryKey().default(sql`gen_random_uuid()::text`),
@@ -635,6 +639,107 @@ export const auditLogs = pgTable('audit_logs', {
   entityIdx: index('idx_audit_logs_entity').on(table.entityType, table.entityId),
 }));
 
+// School servers (devices) that run the exam server (API spec 12.2, 13.3).
+// One row per activated install. `secret` is the device secret issued at
+// activation; the cloud retains it to verify request signatures (13.2) and to
+// derive the one-time PIN reset code (12.2). It must be encrypted at rest in
+// production.
+export const schoolServers = pgTable('school_servers', {
+  id: text('id').primaryKey().default(sql`gen_random_uuid()::text`),
+  schoolId: text('school_id').notNull().references(() => schools.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  keyId: text('key_id').notNull().unique(),
+  secret: text('secret').notNull(),
+  status: schoolServerStatusEnum('status').notNull().default('active'),
+  machineIdHash: text('machine_id_hash'),
+  softwareVersion: text('software_version'),
+  osVersion: text('os_version'),
+  platform: text('platform'),
+  arch: text('arch'),
+  // Latest heartbeat (API spec 13.8).
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+  cursor: integer('cursor'),
+  lastBackupAt: timestamp('last_backup_at', { withTimezone: true }),
+  lastBackupOk: boolean('last_backup_ok'),
+  diskFreeMb: integer('disk_free_mb'),
+  dbSizeMb: integer('db_size_mb'),
+  clockOffsetMs: integer('clock_offset_ms'),
+  outboxPending: integer('outbox_pending').notNull().default(0),
+  outboxRejected: integer('outbox_rejected').notNull().default(0),
+  outboxOldestPendingAt: timestamp('outbox_oldest_pending_at', { withTimezone: true }),
+  openSittings: jsonb('open_sittings'),
+  pinResetPending: boolean('pin_reset_pending').notNull().default(false),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+}, (table) => ({
+  schoolIdx: index('idx_school_servers_school').on(table.schoolId),
+  statusIdx: index('idx_school_servers_status').on(table.status),
+  lastSeenIdx: index('idx_school_servers_last_seen').on(table.lastSeenAt),
+}));
+
+// One-time activation codes (API spec 12.2, 13.3). The code is shown once at
+// issue time; only its SHA-256 is stored so a read of the table cannot reveal it.
+export const activationCodes = pgTable('activation_codes', {
+  id: text('id').primaryKey().default(sql`gen_random_uuid()::text`),
+  codeHash: text('code_hash').notNull().unique(),
+  schoolId: text('school_id').notNull().references(() => schools.id, { onDelete: 'cascade' }),
+  deviceName: text('device_name').notNull(),
+  replacesDeviceId: text('replaces_device_id').references(() => schoolServers.id, { onDelete: 'set null' }),
+  createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  usedByDeviceId: text('used_by_device_id').references(() => schoolServers.id, { onDelete: 'set null' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  schoolIdx: index('idx_activation_codes_school').on(table.schoolId),
+  expiresIdx: index('idx_activation_codes_expires').on(table.expiresAt),
+}));
+
+// Software releases that heartbeats offer (API spec 12.1, 13.8).
+export const softwareReleases = pgTable('software_releases', {
+  id: text('id').primaryKey().default(sql`gen_random_uuid()::text`),
+  version: text('version').notNull(),
+  channel: releaseChannelEnum('channel').notNull().default('stable'),
+  downloadUrl: text('download_url').notNull(),
+  sha256: text('sha256').notNull(),
+  minSupported: text('min_supported'),
+  notes: text('notes'),
+  publishedAt: timestamp('published_at', { withTimezone: true }).notNull().defaultNow(),
+  publishedBy: text('published_by').references(() => users.id, { onDelete: 'set null' }),
+}, (table) => ({
+  versionChannelIdx: unique('idx_software_releases_version_channel').on(table.version, table.channel),
+}));
+
+// Backups uploaded by a school server (API spec 12.2, 13.9). The most recent 30
+// per device are kept; `storage_path` is relative to the configured backup root.
+export const deviceBackups = pgTable('device_backups', {
+  id: text('id').primaryKey().default(sql`gen_random_uuid()::text`),
+  deviceId: text('device_id').notNull().references(() => schoolServers.id, { onDelete: 'cascade' }),
+  schoolId: text('school_id').notNull().references(() => schools.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  sha256: text('sha256').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  storagePath: text('storage_path').notNull(),
+  uploadedAt: timestamp('uploaded_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  deviceNameIdx: unique('idx_device_backups_device_name').on(table.deviceId, table.name),
+  deviceUploadedIdx: index('idx_device_backups_device_uploaded').on(table.deviceId, table.uploadedAt),
+}));
+
+// Nonces seen recently, to reject replayed sync requests (API spec 13.2). Rows
+// older than the replay window are deleted opportunistically on write, so the
+// table stays small without a separate scheduler.
+export const deviceNonces = pgTable('device_nonces', {
+  id: text('id').primaryKey().default(sql`gen_random_uuid()::text`),
+  keyId: text('key_id').notNull(),
+  nonce: text('nonce').notNull(),
+  seenAt: timestamp('seen_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  keyNonceIdx: unique('idx_device_nonces_key_nonce').on(table.keyId, table.nonce),
+  seenIdx: index('idx_device_nonces_seen').on(table.seenAt),
+}));
+
 // Types
 export type School = typeof schools.$inferSelect;
 export type NewSchool = typeof schools.$inferInsert;
@@ -732,3 +837,19 @@ export type NewNotification = typeof notifications.$inferInsert;
 
 export type AuditLog = typeof auditLogs.$inferSelect;
 export type NewAuditLog = typeof auditLogs.$inferInsert;
+
+// Sync lifecycle types (API spec 12.2, 13.3)
+export type SchoolServer = typeof schoolServers.$inferSelect;
+export type NewSchoolServer = typeof schoolServers.$inferInsert;
+
+export type ActivationCode = typeof activationCodes.$inferSelect;
+export type NewActivationCode = typeof activationCodes.$inferInsert;
+
+export type SoftwareRelease = typeof softwareReleases.$inferSelect;
+export type NewSoftwareRelease = typeof softwareReleases.$inferInsert;
+
+export type DeviceBackup = typeof deviceBackups.$inferSelect;
+export type NewDeviceBackup = typeof deviceBackups.$inferInsert;
+
+export type DeviceNonce = typeof deviceNonces.$inferSelect;
+export type NewDeviceNonce = typeof deviceNonces.$inferInsert;
