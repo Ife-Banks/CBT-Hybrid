@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../../shared/database/database.module';
 import { BackupModule } from '../backup/backup.module';
+import { SetupModule } from '../setup/setup.module';
 import { ConsoleController } from './console.controller';
 import { ConsoleService } from './console.service';
 import {
@@ -15,7 +16,7 @@ import {
  * Provides PIN sign-in, overview/readiness dashboard, and sitting management.
  */
 @Module({
-  imports: [DatabaseModule, BackupModule],
+  imports: [DatabaseModule, BackupModule, SetupModule],
   controllers: [ConsoleController],
   providers: [
     ConsoleService,

@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { AuthModule } from '../auth/auth.module';
 import { SyncController } from './sync.controller';
 import { SyncDeviceController } from './sync-device.controller';
+import { SyncAdminController } from './sync-admin.controller';
 import { CloudSyncStore } from './sync.store';
 import { ResultsModule } from '../results/results.module';
 import { DatabaseModule } from '../../shared/database/database.module';
@@ -24,6 +26,7 @@ import { SyncSignatureGuard } from './sync-signature.guard';
 import { SyncActivationService } from './sync-activation.service';
 import { SyncHeartbeatService } from './sync-heartbeat.service';
 import { SyncBackupService } from './sync-backup.service';
+import { SyncDeviceAdminService } from './sync-device-admin.service';
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -35,9 +38,11 @@ const databaseUrl = process.env.DATABASE_URL;
  */
 @Module({
   imports: databaseUrl
-    ? [ConfigModule, ResultsModule, DatabaseModule]
+    ? [ConfigModule, ResultsModule, DatabaseModule, AuthModule]
     : [ConfigModule, ResultsModule],
-  controllers: databaseUrl ? [SyncController, SyncDeviceController] : [SyncController],
+  controllers: databaseUrl
+    ? [SyncController, SyncDeviceController, SyncAdminController]
+    : [SyncController],
   providers: databaseUrl
     ? [
         CloudSyncStore,
@@ -52,6 +57,7 @@ const databaseUrl = process.env.DATABASE_URL;
         SyncActivationService,
         SyncHeartbeatService,
         SyncBackupService,
+        SyncDeviceAdminService,
       ]
     : [CloudSyncStore],
   exports: [CloudSyncStore],

@@ -1,9 +1,18 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import { randomBytes } from 'node:crypto';
-import { META_KEYS, META_REPOSITORY, type MetaRepository } from '../exam/repositories/meta.repository';
-import { CATALOG_REPOSITORY, type CatalogRepository } from '../exam/repositories/catalog.repository';
+import { verifyPinResetCode } from '@cbt/shared-types';
+import {
+  META_KEYS,
+  META_REPOSITORY,
+  type MetaRepository,
+} from '../exam/repositories/meta.repository';
+import {
+  CATALOG_REPOSITORY,
+  type CatalogRepository,
+} from '../exam/repositories/catalog.repository';
 import { BackupService } from '../backup/backup.service';
+import { DEVICE_SECRET_STORE, type DeviceSecretStore } from '../setup/device-secret.store';
 import { problem } from '../../common/http/problem';
 
 @Injectable()
@@ -15,6 +24,7 @@ export class ConsoleService {
     @Inject(META_REPOSITORY) private readonly metaRepo: MetaRepository,
     @Inject(CATALOG_REPOSITORY) private readonly catalogRepo: CatalogRepository,
     private readonly backups: BackupService,
+    @Inject(DEVICE_SECRET_STORE) private readonly deviceSecrets: DeviceSecretStore,
   ) {}
 
   async login(pin: string, label?: string) {
@@ -27,7 +37,10 @@ export class ConsoleService {
     const now = Date.now();
     if (attempts.lockedUntil > now) {
       const retryAfter = Math.ceil((attempts.lockedUntil - now) / 1000);
-      throw problem('CONSOLE_LOCKED', `Too many failed PIN attempts. Retry after ${retryAfter} seconds`);
+      throw problem(
+        'CONSOLE_LOCKED',
+        `Too many failed PIN attempts. Retry after ${retryAfter} seconds`,
+      );
     }
 
     const valid = await argon2.verify(pinHash, pin);
@@ -63,10 +76,20 @@ export class ConsoleService {
   }
 
   async resetPin(resetCode: string, newPin: string) {
-    // TODO: Verify reset code from cloud (Section 12.2)
-    // For now, reset code validation is skipped
+    const secret = await this.deviceSecrets.load();
+    if (!secret) {
+      throw problem('CONFLICT', 'This server is not activated, so a reset code cannot be verified');
+    }
+
+    // The code is derived from the device secret and accepted for the current
+    // and previous hour (API spec 12.2); verification is entirely offline.
+    if (!verifyPinResetCode(secret, resetCode, new Date())) {
+      throw problem('INVALID_CREDENTIALS', 'Reset code is not valid');
+    }
+
     const newHash = await argon2.hash(newPin);
     await this.metaRepo.set(META_KEYS.consolePinHash, newHash);
+    this.logger.log('Console PIN reset with a cloud-issued code');
     return { success: true };
   }
 
