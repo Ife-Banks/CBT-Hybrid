@@ -21,7 +21,7 @@ import { join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { arch, platform, release, uptime } from 'node:os';
-import { VERSION } from '@cbt/shared-types';
+import { VERSION, SYNC_HEADERS } from '@cbt/shared-types';
 import { SchoolConfigService } from '../../common/config/school-config.service';
 import { problem } from '../../common/http/problem';
 import {
@@ -34,6 +34,7 @@ import {
   type MetaRepository,
 } from '../exam/repositories/meta.repository';
 import { BackupService } from '../backup/backup.service';
+import { SyncSigner } from '../sync/sync-signer';
 import { UPDATER_RUNNER, type UpdaterRunner } from './updater.runner';
 
 /** Injection token for the HTTP client used for the heartbeat and the download. */
@@ -110,6 +111,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
     @Inject(UPDATE_HTTP) private readonly http: typeof fetch,
     private readonly config: SchoolConfigService,
     private readonly backups: BackupService,
+    private readonly signer: SyncSigner,
   ) {}
 
   onModuleInit(): void {
@@ -167,11 +169,17 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 
     let response: Response;
     try {
-      response = await this.http(`${cloudUrl}/api/v1/sync/v1/heartbeat`, {
+      const url = `${cloudUrl}/api/v1/sync/v1/heartbeat`;
+      const payload = JSON.stringify(await this.heartbeat());
+      response = await this.http(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(await this.heartbeat()),
+        headers: {
+          'Content-Type': 'application/json',
+          ...(await this.signer.headers('POST', url, payload)),
+        },
+        body: payload,
       });
+      await this.signer.observeServerTime(response.headers.get(SYNC_HEADERS.serverTime));
     } catch (error) {
       return this.recordCheckFailure(
         `Could not reach the cloud at ${cloudUrl}: ${error instanceof Error ? error.message : String(error)}`,
@@ -328,6 +336,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
       uptime_seconds: Math.floor(uptime()),
       db_size_mb: this.databaseSizeMb(),
       disk_free_mb: this.diskFreeMb(),
+      clock_offset_ms: await this.signer.clockOffsetMs(),
       last_backup_at: lastBackup?.at ?? null,
       last_backup_ok: lastBackup?.ok ?? null,
       open_sittings: [],

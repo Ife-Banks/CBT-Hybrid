@@ -394,7 +394,7 @@ export class SyncService implements OnModuleInit {
         for (const batch of chunk(events, SYNC_BATCH_SIZE)) {
           const eventIds = batch.map((event) => event.eventId);
           try {
-            const response = await this.http.post(`${cloudUrl}/sync/v1/results`, {
+            const response = await this.http.post(`${cloudUrl}/api/v1/sync/v1/results`, {
               type,
               events: batch.map((event) => ({
                 event_id: event.eventId,
@@ -469,7 +469,7 @@ export class SyncService implements OnModuleInit {
 
       const since = await this.scope.getState('roster_cursor');
       const response = await this.http.get<RosterResponse>(
-        `${cloudUrl}/sync/v1/roster?since=${since ?? ''}`,
+        `${cloudUrl}/api/v1/sync/v1/roster?since=${since ?? ''}`,
       );
 
       if (!response.ok || !response.data || !Array.isArray(response.data.students)) {
@@ -630,7 +630,7 @@ export class SyncService implements OnModuleInit {
 
       const cursor = await this.scope.getState('pack_cursor');
       const response = await this.http.get<PacksResponse>(
-        `${cloudUrl}/sync/v1/packs?since=${cursor ?? ''}`,
+        `${cloudUrl}/api/v1/sync/v1/packs?since=${cursor ?? ''}`,
       );
 
       if (!response.ok || !response.data) {

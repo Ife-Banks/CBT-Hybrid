@@ -5,6 +5,7 @@ import { DrizzleCatalogRepository } from '../exam/repositories/drizzle-catalog.r
 import { DrizzleMetaRepository } from '../exam/repositories/drizzle-meta.repository';
 import { CATALOG_REPOSITORY } from '../exam/repositories/catalog.repository';
 import { META_REPOSITORY } from '../exam/repositories/meta.repository';
+import { SyncModule } from '../sync/sync.module';
 import { UpdateController } from './update.controller';
 import { UPDATE_HTTP, UpdateService } from './update.service';
 import { UPDATER_RUNNER, ElevatingUpdaterRunner } from './updater.runner';
@@ -14,7 +15,7 @@ import { UPDATER_RUNNER, ElevatingUpdaterRunner } from './updater.runner';
  * download and the guarded apply that hands off to the elevated updater.
  */
 @Module({
-  imports: [DatabaseModule, BackupModule],
+  imports: [DatabaseModule, BackupModule, SyncModule],
   controllers: [UpdateController],
   providers: [
     UpdateService,

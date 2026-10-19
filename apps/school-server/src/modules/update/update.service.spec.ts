@@ -9,7 +9,9 @@ import type { BackupService } from '../backup/backup.service';
 import * as schema from '../../shared/database/schema';
 import { DrizzleCatalogRepository } from '../exam/repositories/drizzle-catalog.repository';
 import { DrizzleMetaRepository } from '../exam/repositories/drizzle-meta.repository';
+import { InMemoryDeviceSecretStore } from '../setup/device-secret.store';
 import { createInMemoryDb, type InMemoryDb } from '../sync/testing/in-memory-db';
+import { SyncSigner } from '../sync/sync-signer';
 import { UpdateService, type UpdateOffer } from './update.service';
 import type { UpdaterRunner } from './updater.runner';
 
@@ -64,6 +66,7 @@ describe('UpdateService', () => {
       http as unknown as typeof fetch,
       config,
       backups as unknown as BackupService,
+      new SyncSigner(meta, new InMemoryDeviceSecretStore()),
     );
   }
 

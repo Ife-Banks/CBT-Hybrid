@@ -16,6 +16,8 @@ export const META_KEYS = {
   setupCompletedAt: 'setup_completed_at',
   syncIntervalSeconds: 'sync_interval_seconds',
   initialCursor: 'initial_cursor',
+  /** Clock offset against the cloud's X-Server-Time, in milliseconds (13.2). */
+  clockOffsetMs: 'clock_offset_ms',
   // In-app update (CBT-04 section 6.4).
   updateOffer: 'update_offer',
   updateCheckedAt: 'update_checked_at',
