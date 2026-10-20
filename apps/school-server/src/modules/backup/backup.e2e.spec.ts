@@ -20,6 +20,8 @@ describe('backups and restores (e2e)', () => {
   let dataDir: string;
   let backupsDir: string;
   let elevation: { run: ReturnType<typeof vi.fn> };
+  /** Bearer header for the console session every route below needs. */
+  const auth: Record<string, string> = {};
 
   function backupFiles(): string[] {
     return existsSync(backupsDir)
@@ -49,6 +51,17 @@ describe('backups and restores (e2e)', () => {
     app = moduleRef.createNestApplication();
     app.use(helmet());
     await app.init();
+
+    // Set the first-run PIN and sign in, as the installer's setup flow does.
+    await request(app.getHttpServer())
+      .post('/api/v1/setup/console-pin')
+      .send({ pin: '111111' })
+      .expect(200);
+    const login = await request(app.getHttpServer())
+      .post('/api/v1/console/login')
+      .send({ pin: '111111', label: 'Front desk' })
+      .expect(201);
+    auth.Authorization = `Bearer ${login.body.token as string}`;
   });
 
   afterAll(async () => {
@@ -59,8 +72,16 @@ describe('backups and restores (e2e)', () => {
     delete process.env.BACKUP_CHECK_MINUTES;
   });
 
+  it('rejects an unauthenticated backup request', async () => {
+    const response = await request(app.getHttpServer()).get('/api/v1/console/backups').expect(401);
+    expect(response.body.code).toBe('AUTH_REQUIRED');
+  });
+
   it('reports no backups yet', async () => {
-    const response = await request(app.getHttpServer()).get('/api/v1/console/backups').expect(200);
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/console/backups')
+      .set(auth)
+      .expect(200);
 
     expect(response.body).toMatchObject({
       local_dir: backupsDir,
@@ -73,6 +94,7 @@ describe('backups and restores (e2e)', () => {
   it('takes a backup now and lists it', async () => {
     const created = await request(app.getHttpServer())
       .post('/api/v1/console/backup/now')
+      .set(auth)
       .expect(200);
 
     expect(created.body).toMatchObject({ location: 'local', ok: true, exists: true });
@@ -80,7 +102,10 @@ describe('backups and restores (e2e)', () => {
     expect(backupFiles()).toContain(created.body.name as string);
     expect(created.body.sha256).toMatch(/^[0-9a-f]{64}$/);
 
-    const listed = await request(app.getHttpServer()).get('/api/v1/console/backups').expect(200);
+    const listed = await request(app.getHttpServer())
+      .get('/api/v1/console/backups')
+      .set(auth)
+      .expect(200);
     expect(listed.body.last_backup).toMatchObject({ ok: true });
     expect((listed.body.backups as Array<{ name: string }>).map((entry) => entry.name)).toContain(
       created.body.name,
@@ -121,9 +146,26 @@ describe('backups and restores (e2e)', () => {
 
     const before = backupFiles().length;
 
-    await request(app.getHttpServer()).post('/api/v1/console/sittings/sitting-1/close').expect(201);
+    await request(app.getHttpServer())
+      .post('/api/v1/console/sittings/sitting-1/close')
+      .set(auth)
+      .expect(201);
 
     expect(backupFiles().length).toBe(before + 1);
+  });
+
+  it('records console actions in the audit trail', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/console/audit?limit=20')
+      .set(auth)
+      .expect(200);
+
+    const actions = (response.body.data as Array<{ action: string; actor: string }>).map(
+      (entry) => entry.action,
+    );
+    expect(actions).toContain('console.login');
+    expect(actions).toContain('sitting.closed');
+    expect(response.body.data[0]).toMatchObject({ actor: 'Front desk' });
   });
 
   it('refuses to restore while a sitting is open', async () => {
@@ -143,13 +185,17 @@ describe('backups and restores (e2e)', () => {
 
     const response = await request(app.getHttpServer())
       .post('/api/v1/console/restore')
+      .set(auth)
       .send({ backup: backupFiles()[0] })
       .expect(409);
 
     expect(response.body.code).toBe('CONFLICT');
     expect(elevation.run).not.toHaveBeenCalled();
 
-    const status = await request(app.getHttpServer()).get('/api/v1/console/restore').expect(200);
+    const status = await request(app.getHttpServer())
+      .get('/api/v1/console/restore')
+      .set(auth)
+      .expect(200);
     expect(status.body).toMatchObject({
       can_restore: false,
       blocked_reason: 'sitting_open',
@@ -165,6 +211,7 @@ describe('backups and restores (e2e)', () => {
     if (!chosen) throw new Error('No backup to restore');
     const response = await request(app.getHttpServer())
       .post('/api/v1/console/restore')
+      .set(auth)
       .send({ backup: chosen })
       .expect(202);
 
@@ -185,7 +232,10 @@ describe('backups and restores (e2e)', () => {
       'utf8',
     );
 
-    const status = await request(app.getHttpServer()).get('/api/v1/console/restore').expect(200);
+    const status = await request(app.getHttpServer())
+      .get('/api/v1/console/restore')
+      .set(auth)
+      .expect(200);
     expect(status.body.can_restore).toBe(true);
     expect(status.body.last_result).toMatchObject({ status: 'restored' });
   });
@@ -193,9 +243,26 @@ describe('backups and restores (e2e)', () => {
   it('rejects a restore source that is not a backup', async () => {
     const response = await request(app.getHttpServer())
       .post('/api/v1/console/restore')
+      .set(auth)
       .send({ backup: 'missing.db' })
       .expect(404);
 
     expect(response.body.code).toBe('NOT_FOUND');
+  });
+
+  it('signs a console token out', async () => {
+    const login = await request(app.getHttpServer())
+      .post('/api/v1/console/login')
+      .send({ pin: '111111', label: 'Night desk' })
+      .expect(201);
+    const night = { Authorization: `Bearer ${login.body.token as string}` };
+
+    await request(app.getHttpServer()).post('/api/v1/console/logout').set(night).expect(200);
+
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/console/backups')
+      .set(night)
+      .expect(401);
+    expect(response.body.code).toBe('AUTH_REQUIRED');
   });
 });

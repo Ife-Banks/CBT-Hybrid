@@ -10,7 +10,9 @@ import type { SyncService } from '../sync/sync.service';
 import type { SchoolConfigService } from '../../common/config/school-config.service';
 import type { ExamRecord, PackRecord, SittingRecord } from '../exam/domain/types';
 import { InMemoryDeviceSecretStore } from '../setup/device-secret.store';
+import type { ConsoleAuditService } from '../audit/console-audit.service';
 import { ConsoleService } from './console.service';
+import { ConsoleSessionService } from './console-session.service';
 
 class FakeMeta implements MetaRepository {
   readonly values = new Map<string, string>();
@@ -21,6 +23,23 @@ class FakeMeta implements MetaRepository {
 
   async set(key: string, value: string): Promise<void> {
     this.values.set(key, value);
+  }
+}
+
+/** Captures what the service would write to the audit trail. */
+class FakeAudit {
+  readonly entries: Array<{ action: string; actor: string; detail: unknown }> = [];
+
+  async record(
+    action: string,
+    actor: string,
+    detail: Record<string, unknown> | null = null,
+  ): Promise<void> {
+    this.entries.push({ action, actor, detail });
+  }
+
+  async list() {
+    return { data: [], next_cursor: null };
   }
 }
 
@@ -36,6 +55,8 @@ async function build(secret: string | null = SECRET) {
   await meta.set(META_KEYS.consolePinHash, await argon2.hash('111111'));
   const secrets = new InMemoryDeviceSecretStore();
   if (secret !== null) await secrets.save(secret);
+  const sessions = new ConsoleSessionService();
+  const audit = new FakeAudit();
   const service = new ConsoleService(
     meta,
     {} as CatalogRepository,
@@ -44,8 +65,10 @@ async function build(secret: string | null = SECRET) {
     {} as SyncService,
     config(),
     secrets,
+    sessions,
+    audit as unknown as ConsoleAuditService,
   );
-  return { meta, secrets, service };
+  return { meta, secrets, service, sessions, audit };
 }
 
 /** The catalogue code and HTTP status carried by a rejected call. */
@@ -104,6 +127,76 @@ describe('ConsoleService.resetPin (API spec 12.2)', () => {
     expect(error.status).toBe(409);
     expect(error.code).toBe('CONFLICT');
     expect(meta.values.get(META_KEYS.consolePinHash)).toBe(before);
+  });
+});
+
+describe('ConsoleService.login (API spec 17.1)', () => {
+  it('issues an eight-hour session and audits the sign-in', async () => {
+    const { service, sessions, audit } = await build();
+
+    const session = await service.login('111111', 'Front desk', '10.0.0.5');
+
+    expect(session.expires_in).toBe(28800);
+    expect(sessions.verify(session.token)).toMatchObject({
+      label: 'Front desk',
+      ip: '10.0.0.5',
+    });
+    expect(audit.entries).toContainEqual({
+      action: 'console.login',
+      actor: 'Front desk',
+      detail: { ip: '10.0.0.5' },
+    });
+  });
+
+  it('locks one client for five minutes after five wrong PINs', async () => {
+    const { service, audit } = await build();
+    const start = Date.now();
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const error = await rejection(service.login('000000', 'Front desk', '10.0.0.5', start));
+      expect(error).toEqual({ status: 401, code: 'INVALID_CREDENTIALS' });
+    }
+
+    const locked = (await service
+      .login('111111', 'Front desk', '10.0.0.5', start + 1_000)
+      .catch((thrown: unknown) => thrown)) as HttpException;
+    expect(locked.getStatus()).toBe(423);
+    expect(locked.getResponse()).toMatchObject({
+      code: 'CONSOLE_LOCKED',
+      retry_after: 299,
+    });
+
+    // A different machine on the network is not locked out.
+    await expect(
+      service.login('111111', 'Second desk', '10.0.0.6', start + 1_000),
+    ).resolves.toHaveProperty('token');
+    // The lock lifts after five minutes.
+    await expect(
+      service.login('111111', 'Front desk', '10.0.0.5', start + 5 * 60 * 1000 + 1),
+    ).resolves.toHaveProperty('token');
+
+    expect(audit.entries.filter((entry) => entry.action === 'console.login_failed')).toHaveLength(
+      5,
+    );
+  });
+
+  it('forgets earlier failures after a correct PIN', async () => {
+    const { service } = await build();
+    const start = Date.now();
+
+    await rejection(service.login('000000', 'Front desk', '10.0.0.5', start));
+    await service.login('111111', 'Front desk', '10.0.0.5', start + 1_000);
+
+    // Four more failures must not lock the client, because the count restarted.
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const error = await rejection(
+        service.login('000000', 'Front desk', '10.0.0.5', start + 2_000 + attempt),
+      );
+      expect(error.status).toBe(401);
+    }
+    await expect(
+      service.login('111111', 'Front desk', '10.0.0.5', start + 3_000),
+    ).resolves.toHaveProperty('token');
   });
 });
 
@@ -197,6 +290,8 @@ async function buildDetail(
     sync,
     config(),
     new InMemoryDeviceSecretStore(),
+    new ConsoleSessionService(),
+    new FakeAudit() as unknown as ConsoleAuditService,
   );
   return { service, meta };
 }

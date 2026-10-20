@@ -642,6 +642,33 @@ cancel and report.
 - Covered by `platform.service.spec.ts`, `health-flags.spec.ts`,
   `console.service.spec.ts` and `sitting-readiness.spec.ts`.
 
+### Console authentication and audit trail (§17.1, §17.4) ✅
+- `POST /api/v1/console/login` now returns a real bearer session: 32 random
+  bytes, stored only as a SHA-256 hash, valid for eight hours, capped at twenty
+  live sessions. `ConsoleAuthGuard` protects every console route, plus backups,
+  restores and updates, so a device on the school LAN can no longer open or
+  close sittings, replace the database or install an update with just a URL.
+  Only sign-in and offline PIN recovery (`POST /console/pin/reset`, which is
+  proved by the cloud-issued code) are public.
+- `POST /console/logout` revokes the current token; `Authorization: Bearer` and
+  `X-Console-Token` are both accepted.
+- Failed PINs are counted per client address: the fifth locks that address for
+  five minutes with `423 CONSOLE_LOCKED` and a `retry_after` field. A correct
+  PIN clears the count, and one careless laptop cannot lock out the exam hall.
+- The local `audit_log` table had no writer until now. `ConsoleAuditService`
+  records sign-in and failed sign-in, PIN changes and resets, sitting open/close
+  (with the sitting id and whether the post-close backup succeeded), manual
+  backups, restore starts and update check/download/apply, with the console
+  label captured at sign-in. Audit writes are deliberately best-effort: a full
+  or read-only disk is logged but never turns a completed exam-day action into
+  an error.
+- `GET /api/v1/console/audit?limit=200&cursor=` returns the trail newest first;
+  `limit` is capped at 500 and `cursor` is the id of the last row on the page.
+- Covered by `console-session.service.spec.ts`,
+  `console-audit.service.spec.ts`, `console.service.spec.ts` (sign-in, eviction,
+  per-address lockout) and the backup/update e2e suites (401 without a token,
+  `AUTH_REQUIRED`, audit entries, logout revocation).
+
 ## Technical Patterns Established
 
 ### Repository Pattern

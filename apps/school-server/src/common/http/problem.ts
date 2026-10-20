@@ -6,7 +6,11 @@ import { ERROR_CATALOGUE, type ErrorCode } from '@cbt/shared-types';
  * exception filter turns it into `application/problem+json` with the right HTTP
  * status and title (API spec sections 1.4 and 2).
  */
-export function problem(code: ErrorCode, detail?: string): HttpException {
+export function problem(
+  code: ErrorCode,
+  detail?: string,
+  extra?: Record<string, unknown>,
+): HttpException {
   const entry = ERROR_CATALOGUE[code];
-  return new HttpException({ code, message: detail ?? entry.title }, entry.status);
+  return new HttpException({ code, message: detail ?? entry.title, ...extra }, entry.status);
 }

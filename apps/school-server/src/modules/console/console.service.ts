@@ -1,6 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import * as argon2 from 'argon2';
-import { randomBytes } from 'node:crypto';
 import { verifyPinResetCode } from '@cbt/shared-types';
 import {
   META_KEYS,
@@ -18,10 +17,21 @@ import { SchoolConfigService } from '../../common/config/school-config.service';
 import { DEVICE_SECRET_STORE, type DeviceSecretStore } from '../setup/device-secret.store';
 import { problem } from '../../common/http/problem';
 import { diskFreeMb, sittingReadiness } from './sitting-readiness';
+import { ConsoleAuditService } from '../audit/console-audit.service';
+import { ConsoleSessionService } from './console-session.service';
+
+/** Five wrong PINs lock that client out for five minutes (API spec 17.1). */
+const MAX_PIN_ATTEMPTS = 5;
+const PIN_LOCK_MS = 5 * 60 * 1000;
 
 @Injectable()
 export class ConsoleService {
-  private loginAttempts = new Map<string, { count: number; lockedUntil: number }>();
+  /**
+   * Failed PIN counts per client address. Keyed by address rather than a single
+   * console-wide counter so one careless laptop cannot lock out the machine in
+   * the exam hall.
+   */
+  private readonly loginAttempts = new Map<string, { count: number; lockedUntil: number }>();
   private readonly logger = new Logger(ConsoleService.name);
 
   constructor(
@@ -32,41 +42,55 @@ export class ConsoleService {
     private readonly sync: SyncService,
     private readonly config: SchoolConfigService,
     @Inject(DEVICE_SECRET_STORE) private readonly deviceSecrets: DeviceSecretStore,
+    private readonly sessions: ConsoleSessionService,
+    private readonly audit: ConsoleAuditService,
   ) {}
 
-  async login(pin: string, label?: string) {
+  async login(
+    pin: string,
+    label?: string,
+    ip: string | null = null,
+    now: number = Date.now(),
+  ): Promise<{ token: string; expires_in: number }> {
     const pinHash = await this.metaRepo.get(META_KEYS.consolePinHash);
     if (!pinHash) {
       throw problem('CONFLICT', 'Console PIN is not configured');
     }
 
-    const attempts = this.loginAttempts.get('console') ?? { count: 0, lockedUntil: 0 };
-    const now = Date.now();
+    const key = ip ?? 'console';
+    const attempts = this.loginAttempts.get(key) ?? { count: 0, lockedUntil: 0 };
     if (attempts.lockedUntil > now) {
       const retryAfter = Math.ceil((attempts.lockedUntil - now) / 1000);
       throw problem(
         'CONSOLE_LOCKED',
         `Too many failed PIN attempts. Retry after ${retryAfter} seconds`,
+        { retry_after: retryAfter },
       );
     }
 
     const valid = await argon2.verify(pinHash, pin);
     if (!valid) {
       attempts.count += 1;
-      if (attempts.count >= 5) {
-        attempts.lockedUntil = now + 5 * 60 * 1000; // 5 minutes
+      const failures = attempts.count;
+      if (failures >= MAX_PIN_ATTEMPTS) {
+        attempts.lockedUntil = now + PIN_LOCK_MS;
         attempts.count = 0;
       }
-      this.loginAttempts.set('console', attempts);
+      this.loginAttempts.set(key, attempts);
+      await this.audit.record('console.login_failed', label ?? 'unknown', {
+        ip,
+        attempts: failures,
+      });
       throw problem('INVALID_CREDENTIALS', 'Invalid PIN');
     }
 
-    this.loginAttempts.delete('console');
-    const token = randomBytes(32).toString('base64url');
-    return { token, expires_in: 28800 }; // 8 hours
+    this.loginAttempts.delete(key);
+    const session = this.sessions.issue(label ?? 'console', ip);
+    await this.audit.record('console.login', label ?? 'console', { ip });
+    return session;
   }
 
-  async changePin(oldPin: string, newPin: string) {
+  async changePin(oldPin: string, newPin: string, actor = 'console') {
     const pinHash = await this.metaRepo.get(META_KEYS.consolePinHash);
     if (!pinHash) {
       throw problem('CONFLICT', 'Console PIN is not configured');
@@ -79,10 +103,11 @@ export class ConsoleService {
 
     const newHash = await argon2.hash(newPin);
     await this.metaRepo.set(META_KEYS.consolePinHash, newHash);
+    await this.audit.record('console.pin_changed', actor);
     return { success: true };
   }
 
-  async resetPin(resetCode: string, newPin: string) {
+  async resetPin(resetCode: string, newPin: string, actor = 'console') {
     const secret = await this.deviceSecrets.load();
     if (!secret) {
       throw problem('CONFLICT', 'This server is not activated, so a reset code cannot be verified');
@@ -96,6 +121,7 @@ export class ConsoleService {
 
     const newHash = await argon2.hash(newPin);
     await this.metaRepo.set(META_KEYS.consolePinHash, newHash);
+    await this.audit.record('console.pin_reset', actor);
     this.logger.log('Console PIN reset with a cloud-issued code');
     return { success: true };
   }
@@ -117,8 +143,9 @@ export class ConsoleService {
     };
   }
 
-  async openSitting(sittingId: string) {
+  async openSitting(sittingId: string, actor = 'console') {
     await this.catalogRepo.openSitting(sittingId);
+    await this.audit.record('sitting.opened', actor, { sitting_id: sittingId });
     return { success: true };
   }
 
@@ -198,19 +225,31 @@ export class ConsoleService {
     };
   }
 
-  async closeSitting(sittingId: string) {
+  async closeSitting(sittingId: string, actor = 'console') {
     await this.catalogRepo.closeSitting(sittingId);
     // Results are safest on disk right after a sitting, so a backup runs here
     // too (US-15.4). A failed backup must not fail closing the sitting.
+    let backupOk = true;
     try {
       await this.backups.createBackup('sitting');
     } catch (error) {
+      backupOk = false;
       this.logger.warn(
         `Backup after closing sitting ${sittingId} failed: ${
           error instanceof Error ? error.message : String(error)
         }`,
       );
     }
+    await this.audit.record('sitting.closed', actor, {
+      sitting_id: sittingId,
+      backup_ok: backupOk,
+    });
+    return { success: true };
+  }
+
+  /** Sign out the bearer token the request arrived with. */
+  logout(token: string | null): { success: true } {
+    this.sessions.revoke(token);
     return { success: true };
   }
 }

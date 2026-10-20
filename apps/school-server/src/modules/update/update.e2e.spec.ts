@@ -24,6 +24,8 @@ describe('in-app updates (e2e)', () => {
   let dataDir: string;
   let http: ReturnType<typeof vi.fn>;
   let updater: { run: ReturnType<typeof vi.fn> };
+  /** Bearer header for the console session every route below needs. */
+  const auth: Record<string, string> = {};
 
   beforeAll(async () => {
     dataDir = mkdtempSync(join(tmpdir(), 'cbt-update-e2e-'));
@@ -71,6 +73,16 @@ describe('in-app updates (e2e)', () => {
       .insert(schema.meta)
       .values({ key: 'cloud_url', value: 'https://cloud.test' })
       .run();
+
+    await request(app.getHttpServer())
+      .post('/api/v1/setup/console-pin')
+      .send({ pin: '111111' })
+      .expect(200);
+    const login = await request(app.getHttpServer())
+      .post('/api/v1/console/login')
+      .send({ pin: '111111', label: 'Front desk' })
+      .expect(201);
+    auth.Authorization = `Bearer ${login.body.token as string}`;
   });
 
   afterAll(async () => {
@@ -82,7 +94,10 @@ describe('in-app updates (e2e)', () => {
   });
 
   it('reports an empty update state', async () => {
-    const response = await request(app.getHttpServer()).get('/api/v1/console/updates').expect(200);
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/console/updates')
+      .set(auth)
+      .expect(200);
 
     expect(response.body).toMatchObject({
       offer: null,
@@ -95,11 +110,13 @@ describe('in-app updates (e2e)', () => {
   it('checks the cloud and stages the offered release', async () => {
     const checked = await request(app.getHttpServer())
       .post('/api/v1/console/updates/check')
+      .set(auth)
       .expect(200);
     expect(checked.body.offer).toMatchObject({ version: '9.9.9', sha256: PACKAGE_SHA });
 
     const staged = await request(app.getHttpServer())
       .post('/api/v1/console/updates/download')
+      .set(auth)
       .expect(200);
     expect(staged.body.staged).toMatchObject({
       version: '9.9.9',
@@ -143,11 +160,15 @@ describe('in-app updates (e2e)', () => {
 
     const response = await request(app.getHttpServer())
       .post('/api/v1/console/updates/apply')
+      .set(auth)
       .expect(409);
     expect(response.body.code).toBe('CONFLICT');
     expect(updater.run).not.toHaveBeenCalled();
 
-    const status = await request(app.getHttpServer()).get('/api/v1/console/updates').expect(200);
+    const status = await request(app.getHttpServer())
+      .get('/api/v1/console/updates')
+      .set(auth)
+      .expect(200);
     expect(status.body).toMatchObject({
       can_apply: false,
       blocked_reason: 'sitting_open',
@@ -164,6 +185,7 @@ describe('in-app updates (e2e)', () => {
 
     const response = await request(app.getHttpServer())
       .post('/api/v1/console/updates/apply')
+      .set(auth)
       .expect(202);
     expect(response.body).toMatchObject({ status: 'applying', version: '9.9.9' });
     expect(updater.run).toHaveBeenCalledTimes(1);
