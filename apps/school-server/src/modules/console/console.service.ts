@@ -11,9 +11,13 @@ import {
   CATALOG_REPOSITORY,
   type CatalogRepository,
 } from '../exam/repositories/catalog.repository';
+import { PACK_REPOSITORY, type PackRepository } from '../exam/repositories/pack.repository';
 import { BackupService } from '../backup/backup.service';
+import { SyncService } from '../sync/sync.service';
+import { SchoolConfigService } from '../../common/config/school-config.service';
 import { DEVICE_SECRET_STORE, type DeviceSecretStore } from '../setup/device-secret.store';
 import { problem } from '../../common/http/problem';
+import { diskFreeMb, sittingReadiness } from './sitting-readiness';
 
 @Injectable()
 export class ConsoleService {
@@ -23,7 +27,10 @@ export class ConsoleService {
   constructor(
     @Inject(META_REPOSITORY) private readonly metaRepo: MetaRepository,
     @Inject(CATALOG_REPOSITORY) private readonly catalogRepo: CatalogRepository,
+    @Inject(PACK_REPOSITORY) private readonly packRepo: PackRepository,
     private readonly backups: BackupService,
+    private readonly sync: SyncService,
+    private readonly config: SchoolConfigService,
     @Inject(DEVICE_SECRET_STORE) private readonly deviceSecrets: DeviceSecretStore,
   ) {}
 
@@ -115,6 +122,82 @@ export class ConsoleService {
     return { success: true };
   }
 
+  /**
+   * `GET /sittings/:id` - everything the console needs before opening a
+   * sitting (API spec 17.3): the exam, class and window, the pack and key
+   * state, per-status session counts, and the readiness checks.
+   */
+  async getSitting(sittingId: string, now: Date = new Date()) {
+    const sitting = await this.catalogRepo.findSitting(sittingId);
+    if (!sitting) {
+      throw problem('NOT_FOUND', 'Sitting not found');
+    }
+
+    const [exam, className, pack, roster, sessionCounts, lastBackup, syncState, offsetRaw] =
+      await Promise.all([
+        this.catalogRepo.findExam(sitting.examId),
+        this.catalogRepo.findClassName(sitting.classId),
+        this.packRepo.findById(sitting.packId),
+        this.catalogRepo.countClassRoster(sitting.classId),
+        this.catalogRepo.countSessionsByStatus(sittingId),
+        this.backups.lastBackup(),
+        this.sync.getSyncStateDetails(),
+        this.metaRepo.get(META_KEYS.clockOffsetMs),
+      ]);
+    const subjectName = exam ? await this.catalogRepo.findSubjectName(exam.subjectId) : null;
+
+    const readiness = sittingReadiness({
+      now,
+      windowEnd: sitting.windowEnd,
+      pack,
+      roster,
+      lastSyncAt: syncStamp(syncState.lastSyncAt),
+      clockOffsetMs: parseOffset(offsetRaw),
+      diskFreeMb: diskFreeMb(this.config.dataDir),
+      lastBackup,
+    });
+
+    const finished = sessionCounts.in_progress + sessionCounts.submitted + sessionCounts.expired;
+
+    return {
+      id: sitting.id,
+      exam: {
+        id: sitting.examId,
+        title: exam?.title ?? null,
+        subject: subjectName,
+        duration_min: exam?.durationMin ?? null,
+        pass_mark: exam?.settings.pass_mark ?? null,
+      },
+      class: { id: sitting.classId, name: className },
+      window: { start: sitting.windowStart, end: sitting.windowEnd },
+      status: sitting.status,
+      extra_time_min: sitting.extraTimeMin,
+      opened_at: sitting.openedAt,
+      closed_at: sitting.closedAt,
+      pack: pack
+        ? {
+            id: pack.id,
+            version: pack.version,
+            verified: pack.verified,
+            question_count: pack.questionCount,
+            total_marks: pack.totalMarks,
+            sha256: pack.sha256,
+          }
+        : null,
+      // Only the hash is stored, so the key can be confirmed but not shown.
+      key: { set: sitting.examKeyHash !== null },
+      counts: {
+        students: roster.students,
+        in_progress: sessionCounts.in_progress,
+        submitted: sessionCounts.submitted,
+        expired: sessionCounts.expired,
+        reset: sessionCounts.reset,
+        not_started: Math.max(0, roster.students - finished),
+      },
+      readiness,
+    };
+  }
+
   async closeSitting(sittingId: string) {
     await this.catalogRepo.closeSitting(sittingId);
     // Results are safest on disk right after a sitting, so a backup runs here
@@ -130,4 +213,16 @@ export class ConsoleService {
     }
     return { success: true };
   }
+}
+
+/** The sync state stores `never` rather than an empty value. */
+function syncStamp(value: string): string | null {
+  return value === 'never' || value.length === 0 ? null : value;
+}
+
+/** `clock_offset_ms` is a numeric string; anything else means "not known". */
+function parseOffset(value: string | null): number | null {
+  if (value === null) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
 }

@@ -2,9 +2,9 @@
 
 ## Current Status
 
-**Last Updated:** 2026
-**Current Phase:** Phase 9 (Results & Analytics) - COMPLETED ✅
-**Next Phase:** Phase 10 (Reporting & Exports) / Phase 11 (Hardening) — see the Phase 9 summary below
+**Last Updated:** October 2026
+**Current Phase:** M12 installer, cloud sync/backup and Platform Owner slices — see the newest summaries below
+**Next Phase:** lab/VM acceptance testing of the installer, invitation claim, and the UI slices
 
 ## Completed Phases
 
@@ -540,6 +540,107 @@ cancel and report.
   between sittings).
 - **Deferred:** the cloud backup upload/download (API spec 13.9) and the restore
   drill on a Windows VM.
+
+### Cloud device lifecycle (sync, first slice) ✅
+- `apps/cloud-api/src/modules/sync/` now owns the school-server lifecycle from
+  API spec section 13: `POST /sync/v1/activate` exchanges a one-time activation
+  code for a device id, key id and secret; signed `POST /sync/v1/heartbeat`
+  records version, OS, disk, clock offset, outbox counts and open sittings and
+  answers with the server time, an update offer and flags; signed
+  `PUT /sync/v1/backups/:name` and `GET /sync/v1/backups/latest` store and serve
+  database copies.
+- Activation codes are 72-hour, 12-character codes from an unambiguous alphabet
+  (no I/L/O/0/1), stored only as SHA-256. Device secrets are stored reversible
+  because signatures must be verified and PIN-reset codes derived from them;
+  encrypting that column at rest is a production follow-up.
+- Signed calls are checked in a fixed order: protocol version, clock skew,
+  nonce replay, then the Ed25519 signature. Replay protection uses a Postgres
+  `device_nonces` table with opportunistic pruning (there is no Redis in
+  cloud-api). `X-Server-Time` lets the school correct its own clock offset.
+- The signing canonical string lives once in `@cbt/shared-types` (`sync/signing.ts`)
+  and is used by both sides, so the school's Node signer and the cloud verifier
+  cannot drift.
+- The lifecycle routes are mounted only when `DATABASE_URL` is configured; the
+  pre-existing in-memory delta/intake routes stay unconditional.
+- Migration `0010_bent_nova.sql` adds `school_servers`, `activation_codes`,
+  `software_releases`, `device_backups` and `device_nonces`.
+- **Deferred:** real release hosting, email/SMS delivery of activation codes, and
+  the cloud health dashboard.
+
+### Device administration and offline PIN reset (§12.2) ✅
+- `GET /api/v1/sync-devices`, `POST /sync-devices/activation-codes`,
+  `POST /sync-devices/:id/revoke`, `POST /sync-devices/:id/pin-reset-code` and
+  `GET /sync-devices/:id/backups` serve both the School Admin (scoped to their
+  school) and the Platform Owner (school id in the query or body). Devices owned
+  by another school are reported as absent so ids do not leak.
+- A PIN-reset code is an HMAC of the device secret and the hour, implemented once
+  in `@cbt/shared-types` (`sync/pin-reset.ts`). The console verifies it entirely
+  offline and accepts the current and previous hour, so an invigilator can reset
+  a forgotten PIN during an exam without network access (BR-20).
+- Revocation is idempotent and immediately blocks signed calls, heartbeat and
+  backup upload from that device.
+- Covered by `sync-device-admin.service.spec.ts`, `sync-activation.service.spec.ts`
+  and `sync.controller.spec.ts`.
+
+### Cloud backups and replacement restore (§13.9) ✅
+- After every successful local backup the school uploads it in the background
+  (`application/octet-stream`, `X-Backup-Sha256`) so an offline or slow cloud
+  never delays or fails the local backup. Uploads record the device and school.
+- `GET /sync/v1/backups/latest` follows `school_servers.replaces_device_id`
+  (migration `0011`, at most five hops) so a replacement server can fetch the
+  backup of the machine it replaces.
+- When a replacement server activates with `replaces_device_id`, the cloud tells
+  it a backup is available through `restore_available`; the setup flow downloads
+  and applies it. Before the database swap the new server writes its cloud
+  identity to `<dataDir>/restore-identity.json`, and startup re-applies it,
+  because the restored database carries the dead server's device and key ids.
+  Only cloud-owned identity keys are accepted from that file.
+- The identity handoff survives a restore because `tools/restore-backup.ps1`
+  only replaces `school.db` and its WAL/SHM sidecars.
+- **Deferred:** a second cloud backup destination, USB `.cbtsync` imports
+  (`/sync-imports`, no ZIP library or exporter yet) and the restore drill on a
+  Windows VM.
+
+### Platform Owner API and console sitting detail (§12.1, §17.3) ✅
+- New `apps/cloud-api/src/modules/platform/` serves the platform-owner routes:
+  `GET/POST /api/v1/platform/schools`, `GET/PATCH /platform/schools/:id`,
+  `POST /platform/schools/:id/admins`, `GET /platform/devices`,
+  `GET /platform/devices/:id`, `POST /platform/devices/:id/revoke` and
+  `GET/POST /platform/releases`.
+- Creating a school writes the school and its default grade scale (A 70-100 to
+  F 0-39) in one transaction, so no school exists without a scale. Licence fields
+  with no column of their own (`plan`, `state`, `contact_email`) live in
+  `schools.settings` and are merged on update; `student_cap` maps to
+  `max_students`, `licence_expires_on` to `licence_expires` and `status` to
+  `schools.status`. A school code may not change once the school has students,
+  because codes are printed on student cards.
+- Inviting the first School Admin creates a `users` row in `invited` state with a
+  throwaway Argon2id password plus a seven-day `staff` invitation whose token is
+  stored only as an Argon2id hash. The route returns the token once; email
+  delivery is not wired yet, so the platform owner passes it on manually. Claiming
+  the invitation (setting the real password) is still to be implemented.
+- `PlatformOwnerGuard` sits beside the CASL check: a School Admin may manage
+  their own `School`, so abilities alone would not keep them out of fleet-wide
+  routes. Every mutation is audited (`school.created`, `school.updated`,
+  `school.admin_invited`, `device.revoked`, `release.published`).
+- Fleet health flags (`NO_HEARTBEAT_3D`, `LOW_DISK` under 5 GB, `BACKUP_OLD`
+  beyond 2 days, `CLOCK_OFF` beyond 2 minutes, `OUTBOX_REJECTED`, `OLD_VERSION`)
+  are computed by a pure function (`health-flags.ts`) so they are cheap to test.
+  Device rows now also expose `outbox_oldest_pending_at` and
+  `replaces_device_id`, which the school-admin list shares.
+- Releases reuse the existing `RELEASE_REPOSITORY` and the CASL `Platform`
+  subject (there is no `Release` subject).
+- Console: `GET /api/v1/console/sittings/:id` returns the exam (title, subject,
+  duration, pass mark), class, window, status and timestamps, the pack (version,
+  verified, question and mark counts), key state, per-status session counts and
+  six readiness checks (pack present/verified, roster complete and fresh, disk,
+  clock, backup, window). Only the exam-key hash is stored, so the detail reports
+  `key: { set }` rather than the key itself.
+- Readiness is a pure function (`sitting-readiness.ts`) with plain-English
+  messages and a suggested action, matching the CBT-01 pre-exam flags. It is
+  advisory: the console can still open a sitting.
+- Covered by `platform.service.spec.ts`, `health-flags.spec.ts`,
+  `console.service.spec.ts` and `sitting-readiness.spec.ts`.
 
 ## Technical Patterns Established
 

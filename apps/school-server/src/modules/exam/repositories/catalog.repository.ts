@@ -2,6 +2,7 @@ import type {
   ExamRecord,
   ExamSettings,
   SeatRecord,
+  SessionStatus,
   SittingRecord,
   StudentRecord,
   SubjectRecord,
@@ -43,6 +44,10 @@ export interface CatalogRepository {
 
   countInProgressSessions(): Promise<number>;
   countSubmittedSessions(): Promise<number>;
+  /** Sessions of one sitting per status, for the console detail (API spec 17.3). */
+  countSessionsByStatus(sittingId: string): Promise<Record<SessionStatus, number>>;
+  /** Students in a class and how many have an active exam code (17.2 readiness). */
+  countClassRoster(classId: string): Promise<{ students: number; withActiveCode: number }>;
   openSitting(sittingId: string): Promise<void>;
   closeSitting(sittingId: string): Promise<void>;
 

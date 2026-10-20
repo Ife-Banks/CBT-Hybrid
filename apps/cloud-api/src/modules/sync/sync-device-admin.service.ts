@@ -31,12 +31,14 @@ export interface DeviceStatusView {
   clock_offset_ms: number | null;
   outbox_pending: number;
   outbox_rejected: number;
+  outbox_oldest_pending_at: string | null;
   disk_free_mb: number | null;
   db_size_mb: number | null;
   open_sittings: string[] | null;
   pin_reset_pending: boolean;
   created_at: string;
   revoked_at: string | null;
+  replaces_device_id: string | null;
 }
 
 /** Body of `POST /sync-devices/activation-codes` (API spec 12.2). */
@@ -88,6 +90,14 @@ export class SyncDeviceAdminService {
       ? await this.devices.listBySchool(schoolId)
       : await this.devices.listAll();
     return rows.map(toStatusView);
+  }
+
+  /**
+   * One device, for `GET /platform/devices/:id`. A device owned by another
+   * school is reported as absent, like every other school-scoped read.
+   */
+  async status(schoolId: string | null, deviceId: string): Promise<DeviceStatusView> {
+    return toStatusView(await this.scopedDevice(deviceId, schoolId));
   }
 
   /** `POST /sync-devices/activation-codes` (API spec 12.2). */
@@ -170,12 +180,14 @@ function toStatusView(device: SchoolServerRecord): DeviceStatusView {
     clock_offset_ms: device.clockOffsetMs,
     outbox_pending: device.outboxPending,
     outbox_rejected: device.outboxRejected,
+    outbox_oldest_pending_at: device.outboxOldestPendingAt?.toISOString() ?? null,
     disk_free_mb: device.diskFreeMb,
     db_size_mb: device.dbSizeMb,
     open_sittings: device.openSittings,
     pin_reset_pending: device.pinResetPending,
     created_at: device.createdAt.toISOString(),
     revoked_at: device.revokedAt?.toISOString() ?? null,
+    replaces_device_id: device.replacesDeviceId,
   };
 }
 

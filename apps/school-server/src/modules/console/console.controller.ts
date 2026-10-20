@@ -1,5 +1,4 @@
 import { Body, Controller, Get, Param, Post } from '@nestjs/common';
-import { problem } from '../../common/http/problem';
 import { ConsoleService } from './console.service';
 import { parseLogin, parsePinChange, parsePinReset } from './dto/console.dto';
 
@@ -36,6 +35,12 @@ export class ConsoleController {
   @Get('overview')
   async overview() {
     return this.consoleService.getOverview();
+  }
+
+  /** `GET /sittings/:id` - one sitting with its readiness checks. */
+  @Get('sittings/:id')
+  async getSitting(@Param('id') id: string) {
+    return this.consoleService.getSitting(id);
   }
 
   /** `POST /sittings/:id/open` - open a sitting. */

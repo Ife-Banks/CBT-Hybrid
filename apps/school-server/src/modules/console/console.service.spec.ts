@@ -4,7 +4,11 @@ import * as argon2 from 'argon2';
 import { PIN_RESET_HOUR_MS, pinResetCode } from '@cbt/shared-types';
 import type { BackupService } from '../backup/backup.service';
 import type { CatalogRepository } from '../exam/repositories/catalog.repository';
+import type { PackRepository } from '../exam/repositories/pack.repository';
 import { META_KEYS, type MetaRepository } from '../exam/repositories/meta.repository';
+import type { SyncService } from '../sync/sync.service';
+import type { SchoolConfigService } from '../../common/config/school-config.service';
+import type { ExamRecord, PackRecord, SittingRecord } from '../exam/domain/types';
 import { InMemoryDeviceSecretStore } from '../setup/device-secret.store';
 import { ConsoleService } from './console.service';
 
@@ -22,12 +26,25 @@ class FakeMeta implements MetaRepository {
 
 const SECRET = 'device-secret';
 
+/** The console only needs the data folder for its disk check. */
+function config(): SchoolConfigService {
+  return { dataDir: process.cwd() } as SchoolConfigService;
+}
+
 async function build(secret: string | null = SECRET) {
   const meta = new FakeMeta();
   await meta.set(META_KEYS.consolePinHash, await argon2.hash('111111'));
   const secrets = new InMemoryDeviceSecretStore();
   if (secret !== null) await secrets.save(secret);
-  const service = new ConsoleService(meta, {} as CatalogRepository, {} as BackupService, secrets);
+  const service = new ConsoleService(
+    meta,
+    {} as CatalogRepository,
+    {} as PackRepository,
+    {} as BackupService,
+    {} as SyncService,
+    config(),
+    secrets,
+  );
   return { meta, secrets, service };
 }
 
@@ -87,5 +104,161 @@ describe('ConsoleService.resetPin (API spec 12.2)', () => {
     expect(error.status).toBe(409);
     expect(error.code).toBe('CONFLICT');
     expect(meta.values.get(META_KEYS.consolePinHash)).toBe(before);
+  });
+});
+
+function sittingRecord(overrides: Partial<SittingRecord> = {}): SittingRecord {
+  return {
+    id: 'sit-1',
+    examId: 'exam-1',
+    classId: 'cls-1',
+    packId: 'pack-1',
+    windowStart: '2026-10-20T08:00:00.000Z',
+    windowEnd: '2026-10-20T10:00:00.000Z',
+    extraTimeMin: 0,
+    examKeyHash: 'exam-key-hash',
+    status: 'scheduled',
+    openedAt: null,
+    closedAt: null,
+    ...overrides,
+  };
+}
+
+const EXAM: ExamRecord = {
+  id: 'exam-1',
+  title: 'Mathematics Mid-Term',
+  subjectId: 'sub-1',
+  durationMin: 60,
+  settings: {
+    shuffle_questions: true,
+    shuffle_options: false,
+    show_score_to_student: false,
+    instructions_html: '',
+    pass_mark: 40,
+  },
+};
+
+const PACK: PackRecord = {
+  id: 'pack-1',
+  examId: 'exam-1',
+  version: 2,
+  keyVersion: 1,
+  dirPath: 'packs/pack-1',
+  sha256: 'a'.repeat(64),
+  verified: true,
+  questionCount: 40,
+  totalMarks: 40,
+  downloadedAt: '2026-10-19T12:00:00.000Z',
+};
+
+async function buildDetail(
+  options: {
+    sitting?: SittingRecord | null;
+    pack?: PackRecord | null;
+    lastSyncAt?: string;
+    clockOffsetMs?: string | null;
+  } = {},
+) {
+  const meta = new FakeMeta();
+  if (options.clockOffsetMs !== null) {
+    await meta.set(META_KEYS.clockOffsetMs, options.clockOffsetMs ?? '500');
+  }
+  const sitting = options.sitting === undefined ? sittingRecord() : options.sitting;
+  const catalog = {
+    findSitting: async () => sitting,
+    findExam: async () => EXAM,
+    findClassName: async () => 'JSS 2 Gold',
+    findSubjectName: async () => 'Mathematics',
+    countClassRoster: async () => ({ students: 30, withActiveCode: 30 }),
+    countSessionsByStatus: async () => ({
+      in_progress: 2,
+      submitted: 5,
+      expired: 0,
+      reset: 0,
+    }),
+  } as unknown as CatalogRepository;
+  const pack = options.pack === undefined ? PACK : options.pack;
+  const packs = { findById: async () => pack } as unknown as PackRepository;
+  const backups = {
+    lastBackup: async () => ({ at: '2026-10-20T05:00:00.000Z', ok: true }),
+  } as unknown as BackupService;
+  const sync = {
+    getSyncStateDetails: async () => ({
+      rosterCursor: 'cursor-1',
+      packCursor: 'cursor-2',
+      lastSyncAt: options.lastSyncAt ?? '2026-10-20T06:00:00.000Z',
+    }),
+  } as unknown as SyncService;
+  const service = new ConsoleService(
+    meta,
+    catalog,
+    packs,
+    backups,
+    sync,
+    config(),
+    new InMemoryDeviceSecretStore(),
+  );
+  return { service, meta };
+}
+
+describe('ConsoleService.getSitting (API spec 17.3)', () => {
+  it('returns the exam, pack, counts and readiness for one sitting', async () => {
+    const { service } = await buildDetail();
+    const detail = await service.getSitting('sit-1', new Date('2026-10-20T07:00:00.000Z'));
+
+    expect(detail.exam).toMatchObject({
+      id: 'exam-1',
+      title: 'Mathematics Mid-Term',
+      subject: 'Mathematics',
+      duration_min: 60,
+      pass_mark: 40,
+    });
+    expect(detail.class).toEqual({ id: 'cls-1', name: 'JSS 2 Gold' });
+    expect(detail.window).toEqual({
+      start: '2026-10-20T08:00:00.000Z',
+      end: '2026-10-20T10:00:00.000Z',
+    });
+    expect(detail.pack).toMatchObject({ version: 2, verified: true, question_count: 40 });
+    expect(detail.key).toEqual({ set: true });
+    expect(detail.counts).toEqual({
+      students: 30,
+      in_progress: 2,
+      submitted: 5,
+      expired: 0,
+      reset: 0,
+      not_started: 23,
+    });
+    expect(detail.readiness.checks.map((check) => check.id)).toEqual([
+      'pack_verified',
+      'roster_current',
+      'disk_free',
+      'clock_sane',
+      'backup_recent',
+      'window_valid',
+    ]);
+    expect(detail.readiness.checks.find((check) => check.id === 'pack_verified')?.ok).toBe(true);
+    expect(detail.readiness.checks.find((check) => check.id === 'window_valid')?.ok).toBe(true);
+  });
+
+  it('reports a missing sitting as 404', async () => {
+    const { service } = await buildDetail({ sitting: null });
+    const error = await rejection(service.getSitting('nope'));
+    expect(error.status).toBe(404);
+    expect(error.code).toBe('NOT_FOUND');
+  });
+
+  it('shows an unverified, missing pack and an unset key as not ready', async () => {
+    const { service } = await buildDetail({
+      sitting: sittingRecord({ examKeyHash: null, packId: 'missing' }),
+      pack: null,
+    });
+    const detail = await service.getSitting('sit-1', new Date('2026-10-20T07:00:00.000Z'));
+
+    expect(detail.key).toEqual({ set: false });
+    expect(detail.pack).toBeNull();
+    const packCheck = detail.readiness.checks.find((check) => check.id === 'pack_present');
+    expect(packCheck?.ok).toBe(false);
+    expect(packCheck?.action).toBeDefined();
+    expect(detail.readiness.ready).toBe(false);
   });
 });

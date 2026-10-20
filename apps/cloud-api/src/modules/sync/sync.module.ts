@@ -60,6 +60,8 @@ const databaseUrl = process.env.DATABASE_URL;
         SyncDeviceAdminService,
       ]
     : [CloudSyncStore],
-  exports: [CloudSyncStore],
+  exports: databaseUrl
+    ? [CloudSyncStore, SyncDeviceAdminService, RELEASE_REPOSITORY]
+    : [CloudSyncStore],
 })
 export class SyncModule {}

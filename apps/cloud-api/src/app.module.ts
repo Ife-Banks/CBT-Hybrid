@@ -18,6 +18,7 @@ import { SettingsModule } from './modules/settings/settings.module';
 import { ExportsModule } from './modules/exports/exports.module';
 import { StudentDataModule } from './modules/student-data/student-data.module';
 import { ImportsModule } from './modules/imports/imports.module';
+import { PlatformModule } from './modules/platform/platform.module';
 import { HealthModule } from './modules/health/health.module';
 import { LoggerModule } from './shared/logger/logger.module';
 
@@ -41,6 +42,7 @@ import { LoggerModule } from './shared/logger/logger.module';
     ExportsModule,
     StudentDataModule,
     ImportsModule,
+    PlatformModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: HttpExceptionFilter },

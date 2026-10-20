@@ -16,6 +16,7 @@ import type {
   ExamRecord,
   ExamSettings,
   SeatRecord,
+  SessionStatus,
   SittingRecord,
   StudentRecord,
   SubjectRecord,
@@ -155,6 +156,41 @@ export class DrizzleCatalogRepository implements CatalogRepository {
       .from(examSessions)
       .where(eq(examSessions.status, 'submitted'));
     return Number(rows[0]?.value ?? 0);
+  }
+
+  async countSessionsByStatus(sittingId: string): Promise<Record<SessionStatus, number>> {
+    const rows = await this.db
+      .select({ status: examSessions.status, value: count() })
+      .from(examSessions)
+      .where(eq(examSessions.sittingId, sittingId))
+      .groupBy(examSessions.status);
+    const result: Record<SessionStatus, number> = {
+      in_progress: 0,
+      submitted: 0,
+      expired: 0,
+      reset: 0,
+    };
+    for (const row of rows) {
+      if (row.status in result) {
+        result[row.status as SessionStatus] = Number(row.value);
+      }
+    }
+    return result;
+  }
+
+  async countClassRoster(classId: string): Promise<{ students: number; withActiveCode: number }> {
+    const [total] = await this.db
+      .select({ value: count() })
+      .from(students)
+      .where(eq(students.classId, classId));
+    const [active] = await this.db
+      .select({ value: count() })
+      .from(students)
+      .where(and(eq(students.classId, classId), eq(students.codeStatus, 'active')));
+    return {
+      students: Number(total?.value ?? 0),
+      withActiveCode: Number(active?.value ?? 0),
+    };
   }
 
   async openSitting(sittingId: string): Promise<void> {
