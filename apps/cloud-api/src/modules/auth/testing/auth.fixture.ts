@@ -69,6 +69,7 @@ export interface SeedUserOptions {
   totpEnabled?: boolean;
   totpSecret?: string | null;
   recoveryCodeHashes?: string[];
+  preferences?: Record<string, unknown>;
   failedLoginAttempts?: number;
   lockedUntil?: Date | null;
 }
@@ -107,6 +108,7 @@ export async function seedUser(
     totpEnabled: options.totpEnabled ?? false,
     totpSecret: options.totpSecret ?? null,
     recoveryCodeHashes: options.recoveryCodeHashes ?? [],
+    preferences: options.preferences,
     failedLoginAttempts: options.failedLoginAttempts ?? 0,
     lockedUntil: options.lockedUntil ?? null,
     lastLoginAt: null,

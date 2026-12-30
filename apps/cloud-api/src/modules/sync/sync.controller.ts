@@ -8,9 +8,13 @@ import {
   Optional,
   Post,
   Query,
+  Req,
+  UseGuards,
 } from '@nestjs/common';
 import { CloudSyncStore } from './sync.store';
 import { ResultsIntakeService, type SyncEvent } from '../results/results-intake.service';
+import { SyncSignatureGuard, type SignedHttpRequest } from './sync-signature.guard';
+import type { SchoolServerRecord } from './domain/types';
 
 /**
  * Cloud Sync endpoints (API Spec section 15).
@@ -20,6 +24,7 @@ import { ResultsIntakeService, type SyncEvent } from '../results/results-intake.
  * the delta watermark to pass back as `?since=`.
  */
 @Controller('sync/v1')
+@UseGuards(SyncSignatureGuard)
 export class SyncController {
   constructor(
     private readonly store: CloudSyncStore,
@@ -29,11 +34,12 @@ export class SyncController {
   /** POST /sync/v1/results - receive outbox events from a school server. */
   @Post('results')
   @HttpCode(HttpStatus.OK)
-  async receiveResults(@Body() body: { type?: unknown; events?: unknown }) {
+  async receiveResults(@Req() request: SignedHttpRequest, @Body() body: { type?: unknown; events?: unknown }) {
     const { type, events } = body ?? {};
     if (typeof type !== 'string' || !Array.isArray(events)) {
       throw new BadRequestException('Invalid sync payload: expected { type: string, events: unknown[] }');
     }
+    const device = deviceOf(request);
     const validation = this.store.receiveEvents(type, events);
     if (!this.intake) return validation;
 
@@ -42,7 +48,7 @@ export class SyncController {
         typeof (event as { event_id?: unknown })?.event_id === 'string' &&
         (event as { event_id: string }).event_id.length > 0,
     );
-    const outcomes = await this.intake.processBatch(type, validEvents);
+    const outcomes = await this.intake.processBatch(type, validEvents, device.schoolId);
     const accepted = outcomes
       .filter((outcome) => outcome.outcome !== 'rejected')
       .map((outcome) => outcome.event_id);
@@ -55,15 +61,15 @@ export class SyncController {
   /** GET /sync/v1/roster - roster records changed since `since`. */
   @Get('roster')
   @HttpCode(HttpStatus.OK)
-  async getRoster(@Query('since') since?: string) {
-    return this.store.rosterSince(since);
+  async getRoster(@Req() request: SignedHttpRequest, @Query('since') since?: string) {
+    return this.store.rosterSince(deviceOf(request).schoolId, since);
   }
 
   /** GET /sync/v1/packs - packs changed since `since`. */
   @Get('packs')
   @HttpCode(HttpStatus.OK)
-  async getPacks(@Query('since') since?: string) {
-    return this.store.packsSince(since);
+  async getPacks(@Req() request: SignedHttpRequest, @Query('since') since?: string) {
+    return this.store.packsSince(deviceOf(request).schoolId, since);
   }
 
   /**
@@ -72,20 +78,25 @@ export class SyncController {
    */
   @Post('roster')
   @HttpCode(HttpStatus.OK)
-  async upsertRoster(@Body() body: { id?: unknown }) {
+  async upsertRoster(@Req() request: SignedHttpRequest, @Body() body: { id?: unknown }) {
     if (typeof body?.id !== 'string' || body.id.length === 0) {
       throw new BadRequestException('A roster record requires a string `id`');
     }
-    return this.store.upsertRoster(body as { id: string });
+    return this.store.upsertRoster(deviceOf(request).schoolId, body as { id: string });
   }
 
   /** POST /sync/v1/packs - upsert a pack. */
   @Post('packs')
   @HttpCode(HttpStatus.OK)
-  async upsertPack(@Body() body: { pack_id?: unknown }) {
+  async upsertPack(@Req() request: SignedHttpRequest, @Body() body: { pack_id?: unknown }) {
     if (typeof body?.pack_id !== 'string' || body.pack_id.length === 0) {
       throw new BadRequestException('A pack record requires a string `pack_id`');
     }
-    return this.store.upsertPack(body as { pack_id: string });
+    return this.store.upsertPack(deviceOf(request).schoolId, body as { pack_id: string });
   }
+}
+
+function deviceOf(request: SignedHttpRequest): SchoolServerRecord {
+  if (!request.device) throw new Error('SyncSignatureGuard did not attach a device');
+  return request.device;
 }

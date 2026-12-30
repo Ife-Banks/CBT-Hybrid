@@ -18,6 +18,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { requireSchool } from '../../common/request-context';
 import { CurrentAuth } from '../auth/decorators/current-auth.decorator';
+import { CheckAbilities } from '../auth/decorators/check-abilities.decorator';
 import type { AuthContext } from '../auth/domain/types';
 import { AbilitiesGuard } from '../auth/guards/abilities.guard';
 import { AuthGuard } from '../auth/guards/auth.guard';
@@ -45,6 +46,7 @@ const KINDS: ImportKind[] = ['questions', 'students', 'guardians', 'teachers'];
  */
 @Controller('imports')
 @UseGuards(AuthGuard, AbilitiesGuard)
+@CheckAbilities({ action: 'read', subject: 'Question' })
 export class ImportsController {
   constructor(private readonly imports: ImportsService) {}
 
@@ -62,6 +64,7 @@ export class ImportsController {
   }
 
   @Post()
+  @CheckAbilities({ action: 'import', subject: 'Question' })
   @HttpCode(HttpStatus.ACCEPTED)
   @UseInterceptors(FileInterceptor('file'))
   async upload(

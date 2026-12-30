@@ -10,13 +10,16 @@ import {
 } from './repositories';
 import { DatabaseModule } from '../../shared/database/database.module';
 import { AuthModule } from '../auth/auth.module';
+import { SyncStorageModule } from '../sync/sync-storage.module';
+import { ClassSubjectsController } from './class-subjects.controller';
 
 @Module({
   imports: [
     ...(process.env.DATABASE_URL ? [DatabaseModule] : []),
     AuthModule,
+    ...(process.env.DATABASE_URL ? [SyncStorageModule] : []),
   ],
-  controllers: process.env.DATABASE_URL ? [UsersController] : [],
+  controllers: process.env.DATABASE_URL ? [UsersController, ClassSubjectsController] : [],
   providers: [
     ...(process.env.DATABASE_URL ? [UsersService] : []),
     ...(process.env.DATABASE_URL

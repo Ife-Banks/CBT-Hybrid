@@ -1,11 +1,10 @@
 import { Inject, Injectable, NotFoundException, ConflictException } from '@nestjs/common';
-import { eq, and, desc, asc, sql } from 'drizzle-orm';
-import crypto from 'node:crypto';
+import { eq, and, desc, asc, sql, inArray } from 'drizzle-orm';
 import type { DrizzleDB } from '../../../shared/database/drizzle.service';
 import { DrizzleService } from '../../../shared/database/drizzle.service';
-import { questions } from '@cbt/shared-types';
+import { questions, questionOptions } from '@cbt/shared-types';
 import type { QuestionDomainRecord, CreateQuestionDto, UpdateQuestionDto, QuestionSearchParams } from '../domain/types';
-import { mapQuestionFromDb } from '../domain/mappers';
+import { mapQuestionFromDb, mapQuestionOptionFromDb } from '../domain/mappers';
 import type { QuestionRepository } from './question.repository';
 
 @Injectable()
@@ -20,7 +19,12 @@ export class DrizzleQuestionRepository implements QuestionRepository {
     const row = await this.db.query.questions.findFirst({
       where: eq(questions.id, id),
     });
-    return row ? mapQuestionFromDb(row) : null;
+    if (!row) return null;
+    const options = await this.db.query.questionOptions.findMany({
+      where: eq(questionOptions.questionId, id),
+      orderBy: [asc(questionOptions.sortOrder)],
+    });
+    return { ...mapQuestionFromDb(row), options: options.map(mapQuestionOptionFromDb) };
   }
 
   async findBySchoolId(schoolId: string): Promise<QuestionDomainRecord[]> {
@@ -28,7 +32,14 @@ export class DrizzleQuestionRepository implements QuestionRepository {
       where: eq(questions.schoolId, schoolId),
       orderBy: [desc(questions.createdAt)],
     });
-    return rows.map(mapQuestionFromDb);
+    if (!rows.length) return [];
+    const options = await this.db.query.questionOptions.findMany({
+      where: inArray(questionOptions.questionId, rows.map((row) => row.id)),
+      orderBy: [asc(questionOptions.sortOrder)],
+    });
+    const optionsByQuestion = new Map<string, typeof options>();
+    for (const option of options) optionsByQuestion.set(option.questionId, [...(optionsByQuestion.get(option.questionId) ?? []), option]);
+    return rows.map((row) => ({ ...mapQuestionFromDb(row), options: (optionsByQuestion.get(row.id) ?? []).map(mapQuestionOptionFromDb) }));
   }
 
   async search(params: QuestionSearchParams): Promise<{ questions: QuestionDomainRecord[]; total: number }> {
@@ -45,11 +56,16 @@ export class DrizzleQuestionRepository implements QuestionRepository {
       conditions.push(eq(questions.levelId, filter.levelId));
     }
     if (filter.type) {
-      conditions.push(eq(questions.type, filter.type as any));
+      conditions.push(Array.isArray(filter.type)
+        ? inArray(questions.type, filter.type as typeof questions.$inferSelect.type[])
+        : eq(questions.type, filter.type as typeof questions.$inferSelect.type));
     }
     if (filter.difficulty) {
-      conditions.push(eq(questions.difficulty, filter.difficulty as any));
+      conditions.push(Array.isArray(filter.difficulty)
+        ? inArray(questions.difficulty, filter.difficulty as NonNullable<typeof questions.$inferSelect.difficulty>[])
+        : eq(questions.difficulty, filter.difficulty as NonNullable<typeof questions.$inferSelect.difficulty>));
     }
+    if (filter.topic) conditions.push(eq(questions.topic, filter.topic));
     if (filter.status) {
       conditions.push(eq(questions.status, filter.status as any));
     }
@@ -57,7 +73,7 @@ export class DrizzleQuestionRepository implements QuestionRepository {
       conditions.push(eq(questions.createdBy, filter.createdBy));
     }
     if (filter.tags && filter.tags.length > 0) {
-      conditions.push(sql`${questions.tags} && ${questions.tags} @> ${filter.tags}`);
+      conditions.push(sql`${questions.tags} @> ${filter.tags}`);
     }
 
     // Full-text search
@@ -87,16 +103,22 @@ export class DrizzleQuestionRepository implements QuestionRepository {
       offset,
     });
 
+    const options = rows.length ? await this.db.query.questionOptions.findMany({
+      where: inArray(questionOptions.questionId, rows.map((row) => row.id)),
+      orderBy: [asc(questionOptions.sortOrder)],
+    }) : [];
+    const optionsByQuestion = new Map<string, typeof options>();
+    for (const option of options) optionsByQuestion.set(option.questionId, [...(optionsByQuestion.get(option.questionId) ?? []), option]);
+
     return {
-      questions: rows.map(mapQuestionFromDb),
+      questions: rows.map((row) => ({ ...mapQuestionFromDb(row), options: (optionsByQuestion.get(row.id) ?? []).map(mapQuestionOptionFromDb) })),
       total: count,
     };
   }
 
   async create(dto: CreateQuestionDto, schoolId: string, createdBy: string): Promise<QuestionDomainRecord> {
-    const rows = await this.db
-      .insert(questions)
-      .values({
+    const row = await this.db.transaction(async (tx) => {
+      const rows = await tx.insert(questions).values({
         schoolId,
         subjectId: dto.subjectId,
         levelId: dto.levelId ?? null,
@@ -114,14 +136,15 @@ export class DrizzleQuestionRepository implements QuestionRepository {
         version: 1,
         usageCount: 0,
         createdBy,
-      })
-      .returning();
+      }).returning();
 
-    if (!rows[0]) {
-      throw new Error('Failed to create question');
-    }
+      const created = rows[0];
+      if (!created) throw new Error('Failed to create question');
+      if (dto.options?.length) await tx.insert(questionOptions).values(dto.options.map((option) => ({ questionId: created.id, ...option })));
+      return created;
+    });
 
-    return mapQuestionFromDb(rows[0]);
+    return (await this.findById(row.id))!;
   }
 
   async update(id: string, dto: UpdateQuestionDto): Promise<QuestionDomainRecord> {
@@ -159,7 +182,14 @@ export class DrizzleQuestionRepository implements QuestionRepository {
       throw new NotFoundException(`Question with ID ${id} not found after update`);
     }
 
-    return mapQuestionFromDb(rows[0]);
+    if (dto.options) {
+      await this.db.transaction(async (tx) => {
+        await tx.delete(questionOptions).where(eq(questionOptions.questionId, id));
+        if (dto.options!.length) await tx.insert(questionOptions).values(dto.options!.map((option) => ({ questionId: id, ...option })));
+      });
+    }
+
+    return (await this.findById(id))!;
   }
 
   async delete(id: string): Promise<void> {

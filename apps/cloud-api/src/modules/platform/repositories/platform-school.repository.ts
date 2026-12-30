@@ -25,4 +25,13 @@ export interface PlatformSchoolRepository {
   ): Promise<SchoolRecord>;
   /** Active students in the school; decides whether `code` may change. */
   countStudents(id: string): Promise<number>;
+  /** Atomically consumes a live one-time claim and marks the registered endpoint ready. */
+  claimDataPlaneEndpoint(
+    schoolId: string,
+    tokenHash: string,
+    endpoint: string,
+    protocolVersion: number,
+    publicKey: string,
+    verifiedAt: Date,
+  ): Promise<boolean>;
 }

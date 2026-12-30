@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, count, desc, eq, gte, inArray, lte } from 'drizzle-orm';
-import { notifications } from '@cbt/shared-types';
+import { guardians, notifications, users } from '@cbt/shared-types';
 import { DrizzleService, type DrizzleDB } from '../../../shared/database/drizzle.service';
 import { mapNotificationFromDb } from '../../results/domain/mappers';
 import type { NotificationRecord } from '../../results/domain/types';
@@ -97,5 +97,25 @@ export class DrizzleNotificationRepository implements NotificationRepository {
         ),
       );
     return Number(row?.value ?? 0);
+  }
+
+  async resolveRecipientEmail(record: NotificationRecord): Promise<string | null> {
+    if (record.guardianId) {
+      const [guardian] = await this.db
+        .select({ email: guardians.email })
+        .from(guardians)
+        .where(and(eq(guardians.id, record.guardianId), eq(guardians.schoolId, record.schoolId)))
+        .limit(1);
+      if (guardian?.email) return guardian.email;
+    }
+    if (record.userId) {
+      const [user] = await this.db
+        .select({ email: users.email })
+        .from(users)
+        .where(and(eq(users.id, record.userId), eq(users.schoolId, record.schoolId)))
+        .limit(1);
+      if (user?.email) return user.email;
+    }
+    return null;
   }
 }

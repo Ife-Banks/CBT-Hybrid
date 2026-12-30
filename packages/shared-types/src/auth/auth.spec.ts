@@ -114,6 +114,7 @@ describe('auth schemas (API spec section 3)', () => {
         full_name: 'Ada Okafor',
         school: { id: '0192', code: 'GRA', name: 'Graceland College' },
         must_change_password: false,
+        totp_enabled: false,
       },
       csrf_token: 'abc',
     };

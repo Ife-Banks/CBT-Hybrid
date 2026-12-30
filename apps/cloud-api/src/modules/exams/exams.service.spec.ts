@@ -12,17 +12,16 @@ import type {
   SittingDomainRecord,
   CreateClassDto,
   CreateExamDto,
-  UpdateExamDto,
   CreateSittingDto,
-  UpdateSittingDto,
 } from './domain/types';
+import type { AuditService } from '../auth/audit/audit.service';
 
 describe('ExamsService', () => {
   let service: ExamsService;
   let classRepo: ClassRepository;
   let examRepo: ExamRepository;
   let sittingRepo: SittingRepository;
-  let auditService: any;
+  let auditService: Pick<AuditService, 'record'>;
 
   beforeEach(() => {
     classRepo = {
@@ -57,7 +56,6 @@ describe('ExamsService', () => {
 
     auditService = {
       record: vi.fn(),
-      list: vi.fn(),
     };
 
     service = new ExamsService(classRepo, examRepo, sittingRepo, auditService);
@@ -92,7 +90,7 @@ describe('ExamsService', () => {
       };
       vi.mocked(classRepo.findById).mockResolvedValue(mockClass);
 
-      const result = await service.getClass('class-1');
+      const result = await service.getClass('class-1', 'school-1');
 
       expect(result).toEqual(mockClass);
       expect(classRepo.findById).toHaveBeenCalledWith('class-1');
@@ -101,7 +99,19 @@ describe('ExamsService', () => {
     it('should throw NotFoundException when class not found', async () => {
       vi.mocked(classRepo.findById).mockResolvedValue(null);
 
-      await expect(service.getClass('class-1')).rejects.toThrow(NotFoundException);
+      await expect(service.getClass('class-1', 'school-1')).rejects.toThrow(NotFoundException);
+    });
+
+    it('should not return a class belonging to a different school', async () => {
+      vi.mocked(classRepo.findById).mockResolvedValue({
+        id: 'class-1',
+        schoolId: 'school-2',
+        name: 'Class 1A',
+        section: 'primary',
+        createdAt: new Date(),
+      });
+
+      await expect(service.getClass('class-1', 'school-1')).rejects.toThrow(ConflictException);
     });
 
     it('should list classes by school', async () => {
@@ -221,7 +231,7 @@ describe('ExamsService', () => {
       };
       vi.mocked(examRepo.findById).mockResolvedValue(mockExam);
 
-      const result = await service.getExam('exam-1');
+      const result = await service.getExam('exam-1', 'school-1');
 
       expect(result).toEqual(mockExam);
       expect(examRepo.findById).toHaveBeenCalledWith('exam-1');
@@ -230,7 +240,28 @@ describe('ExamsService', () => {
     it('should throw NotFoundException when exam not found', async () => {
       vi.mocked(examRepo.findById).mockResolvedValue(null);
 
-      await expect(service.getExam('exam-1')).rejects.toThrow(NotFoundException);
+      await expect(service.getExam('exam-1', 'school-1')).rejects.toThrow(NotFoundException);
+    });
+
+    it('should not return an exam belonging to a different school', async () => {
+      vi.mocked(examRepo.findById).mockResolvedValue({
+        id: 'exam-1',
+        schoolId: 'school-2',
+        title: 'Math Test',
+        subjectId: 'subject-1',
+        kind: 'exam',
+        durationMin: 60,
+        shuffleQuestions: true,
+        shuffleOptions: true,
+        negativeMarking: false,
+        showScoreToStudent: false,
+        status: 'draft',
+        createdBy: 'user-2',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      await expect(service.getExam('exam-1', 'school-1')).rejects.toThrow(ConflictException);
     });
 
     it('should list exams by school', async () => {
@@ -522,7 +553,7 @@ describe('ExamsService', () => {
       };
       vi.mocked(sittingRepo.findById).mockResolvedValue(mockSitting);
 
-      const result = await service.getSitting('sitting-1');
+      const result = await service.getSitting('sitting-1', 'school-1');
 
       expect(result).toEqual(mockSitting);
       expect(sittingRepo.findById).toHaveBeenCalledWith('sitting-1');
@@ -548,6 +579,22 @@ describe('ExamsService', () => {
 
       expect(result).toEqual(mockSittings);
       expect(sittingRepo.findBySchoolId).toHaveBeenCalledWith('school-1');
+    });
+
+    it('should not return a sitting belonging to a different school', async () => {
+      vi.mocked(sittingRepo.findById).mockResolvedValue({
+        id: 'sitting-1',
+        schoolId: 'school-2',
+        examId: 'exam-1',
+        classId: 'class-1',
+        windowStart: new Date(),
+        windowEnd: new Date(Date.now() + 60_000),
+        extraTimeMin: 0,
+        status: 'scheduled',
+        createdAt: new Date(),
+      });
+
+      await expect(service.getSitting('sitting-1', 'school-1')).rejects.toThrow(ConflictException);
     });
 
     it('should delete a sitting', async () => {

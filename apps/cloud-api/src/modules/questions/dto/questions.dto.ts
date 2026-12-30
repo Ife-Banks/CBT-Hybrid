@@ -24,6 +24,14 @@ export const updateLevelSchema = z.object({
   sortOrder: z.number().int().min(0).optional(),
 });
 
+const questionOptionSchema = z.object({
+  label: z.string().min(1).max(10),
+  body: z.string().min(1).max(2000),
+  isCorrect: z.boolean(),
+  sortOrder: z.number().int().min(0),
+  assetId: z.string().uuid().optional(),
+});
+
 export const createQuestionSchema = z.object({
   subjectId: z.string().uuid(),
   levelId: z.string().uuid().optional(),
@@ -37,6 +45,8 @@ export const createQuestionSchema = z.object({
   fillAnswers: z.record(z.string(), z.unknown()).optional(),
   matchingPairs: z.array(z.object({ left: z.string(), right: z.string() })).optional(),
   correctOrder: z.array(z.string()).optional(),
+  options: z.array(questionOptionSchema).optional(),
+  correct: z.boolean().optional(),
 });
 
 export const updateQuestionSchema = z.object({
@@ -51,6 +61,7 @@ export const updateQuestionSchema = z.object({
   fillAnswers: z.record(z.string(), z.unknown()).optional(),
   matchingPairs: z.array(z.object({ left: z.string(), right: z.string() })).optional(),
   correctOrder: z.array(z.string()).optional(),
+  options: z.array(questionOptionSchema).optional(),
   status: z.enum(['draft', 'approved', 'retired']).optional(),
 });
 

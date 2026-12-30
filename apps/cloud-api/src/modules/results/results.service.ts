@@ -315,14 +315,18 @@ export class ResultsService {
     schoolId: string,
     filter: { examId?: string; classId?: string; status?: ResultStatus; studentId?: string },
     page: { cursor?: string; limit?: number } = {},
+    scope: { teacherId?: string } = {},
   ): Promise<ResultPage> {
-    const rows = await this.results.list({
+    let rows = await this.results.list({
       schoolId,
       examId: filter.examId,
       classId: filter.classId,
       status: filter.status,
       studentId: filter.studentId,
     });
+    if (scope.teacherId) {
+      rows = await this.onlyTeacherResults(schoolId, rows, scope.teacherId);
+    }
     const sorted = [...rows].sort(
       (a, b) => b.createdAt.getTime() - a.createdAt.getTime() || a.id.localeCompare(b.id),
     );
@@ -383,14 +387,28 @@ export class ResultsService {
     };
   }
 
+  async assertTeacherAssignedToResult(schoolId: string, teacherId: string, resultId: string): Promise<void> {
+    const result = await this.results.findById(resultId);
+    if (!result || result.schoolId !== schoolId) {
+      throw new NotFoundException({ code: 'RESULT_NOT_FOUND', message: 'Result not found' });
+    }
+    const exam = await this.directory.getExam(result.examId);
+    if (!exam || exam.schoolId !== schoolId ||
+        !(await this.directory.hasTeacherAssignment(schoolId, teacherId, result.classId, exam.subjectId))) {
+      throw new ForbiddenException('Teachers may access and mark results only for their assigned class and subject');
+    }
+  }
+
   /** Mark draft results reviewed. */
   async reviewResults(
     schoolId: string,
     actorId: string,
     target: { resultIds?: string[]; examId?: string; classId?: string },
+    teacherId?: string,
   ): Promise<ReviewSummary> {
     const results = await this.resolveTargets(schoolId, target);
-    const reviewable = results.filter((result) => canReview(result.status));
+    const scopedResults = teacherId ? await this.onlyTeacherResults(schoolId, results, teacherId) : results;
+    const reviewable = scopedResults.filter((result) => canReview(result.status));
     await this.results.bulkUpdate(
       reviewable.map((result) => result.id),
       { status: 'reviewed', reviewedBy: actorId, reviewedAt: new Date() },
@@ -421,7 +439,8 @@ export class ResultsService {
   ): Promise<ReleaseResult> {
     await this.assertMayRelease(schoolId, actor);
 
-    const results = await this.resolveTargets(schoolId, target);
+    const resolved = await this.resolveTargets(schoolId, target);
+    const results = actor.role === 'teacher' ? await this.onlyTeacherResults(schoolId, resolved, actor.id) : resolved;
     if (results.length === 0) return { released: 0, notificationsQueued: 0 };
 
     const unreleased = results.filter((result) => result.status !== 'released');
@@ -459,6 +478,15 @@ export class ResultsService {
       },
     });
     return summary;
+  }
+
+  private async onlyTeacherResults<T extends { examId: string; classId: string | null }>(schoolId: string, rows: T[], teacherId: string): Promise<T[]> {
+    const examsById = new Map((await this.directory.listExams(schoolId)).map((exam) => [exam.id, exam]));
+    const checks = await Promise.all(rows.map(async (row) => {
+      const exam = examsById.get(row.examId);
+      return [row, Boolean(exam && await this.directory.hasTeacherAssignment(schoolId, teacherId, row.classId, exam.subjectId))] as const;
+    }));
+    return checks.filter(([, allowed]) => allowed).map(([row]) => row);
   }
 
   /** Withdraw results; parents then see "under review". */
@@ -508,7 +536,11 @@ export class ResultsService {
     }
 
     const examQuestions = await this.directory.listExamQuestions(result.examId);
-    const maxMarks = answer.maxMarks ?? examQuestions.find((q) => q.questionId === questionId)?.marks ?? 0;
+    const examQuestion = examQuestions.find((q) => q.questionId === questionId);
+    if (examQuestion?.key.type !== 'essay') {
+      throw new BadRequestException({ code: 'ANSWER_NOT_MANUALLY_MARKABLE', message: 'Only essay answers may be manually marked' });
+    }
+    const maxMarks = answer.maxMarks ?? examQuestion.marks ?? 0;
     if (input.marks < 0 || input.marks > maxMarks + 1e-9) {
       throw new BadRequestException({
         code: 'MARKS_OUT_OF_RANGE',

@@ -137,6 +137,23 @@ describe('auth (e2e)', () => {
       expect(rawCookie(response, 'cbt_csrf')).not.toContain('HttpOnly');
     });
 
+    it('requires first-admin and platform-owner accounts to finish authenticator setup before portal use', async () => {
+      await seedUser(users, passwords, { role: 'school_admin', email: 'first@school.ng', preferences: { security_setup_required: true } });
+      const firstAdmin = request.agent(server);
+      await login(firstAdmin, 'first@school.ng', PASSWORD);
+      const blockedAdmin = await firstAdmin.get('/api/v1/auth/sessions');
+      expect(blockedAdmin.status).toBe(403);
+      expect(blockedAdmin.body.code).toBe('TOTP_SETUP_REQUIRED');
+      expect((await firstAdmin.get('/api/v1/auth/me')).status).toBe(200);
+
+      await seedUser(users, passwords, { role: 'platform_owner', schoolId: null, school: null, email: 'owner@cbt.app' });
+      const owner = request.agent(server);
+      await login(owner, 'owner@cbt.app', PASSWORD);
+      const blockedOwner = await owner.get('/api/v1/auth/sessions');
+      expect(blockedOwner.status).toBe(403);
+      expect(blockedOwner.body.code).toBe('TOTP_SETUP_REQUIRED');
+    });
+
     it('rejects an unknown account and a wrong password with the same code', async () => {
       await seedUser(users, passwords, { email: 'ada@school.ng' });
 
@@ -151,6 +168,50 @@ describe('auth (e2e)', () => {
       expect(wrong.status).toBe(401);
       expect(unknown.body.code).toBe('INVALID_CREDENTIALS');
       expect(wrong.body.code).toBe('INVALID_CREDENTIALS');
+    });
+
+    it('requires a school host when an identifier is shared between schools', async () => {
+      await seedUser(users, passwords, {
+        id: 'school-a-user',
+        schoolId: 'school-a',
+        school: { id: 'school-a', code: 'jaimurie', name: 'Jaimurie' },
+        email: 'shared@school.ng',
+      });
+      await seedUser(users, passwords, {
+        id: 'school-b-user',
+        schoolId: 'school-b',
+        school: { id: 'school-b', code: 'other', name: 'Other' },
+        email: 'shared@school.ng',
+      });
+      await users.setSchoolSubdomain('school-a', 'jaimurie');
+      // Public tenant bootstrap must expose only the school identity and display theme.
+      // Settings are independently covered at service level; this in-memory user repository
+      // returns defaults because this fixture does not attach a settings repository.
+      expect(await users.getSchoolSubdomain('school-a')).toEqual({ subdomain: 'jaimurie', enabled: true });
+      expect(await users.listBySchool('school-a')).toHaveLength(1);
+      expect((await users.listBySchool('school-a'))[0]?.email).toBe('shared@school.ng');
+      expect((await users.findByEmail('shared@school.ng'))?.id).toBe('school-a-user');
+      expect((await users.findByIdentifier('shared@school.ng', 'jaimurie'))?.id).toBe('school-a-user');
+
+      const ambiguous = await request(server)
+        .post('/api/v1/auth/login')
+        .send({ identifier: 'shared@school.ng', password: PASSWORD });
+      const tenant = await request(server).get('/api/v1/tenant').set('Host', 'jaimurie.cbt.app');
+      const scoped = await request(server)
+        .post('/api/v1/auth/login')
+        .set('Host', 'jaimurie.cbt.app')
+        .send({ identifier: 'shared@school.ng', password: PASSWORD });
+
+      expect(ambiguous.status).toBe(401);
+      expect(scoped.status, JSON.stringify({ body: scoped.body, tenant: tenant.body })).toBe(200);
+      expect(scoped.body.user.id).toBe('school-a-user');
+
+      expect(tenant.status).toBe(200);
+      expect(tenant.body.tenant).toMatchObject({
+        id: 'school-a',
+        name: 'Jaimurie',
+        branding: { primary_color: '#2563eb', secondary_color: '#0f172a' },
+      });
     });
 
     it('validates the body', async () => {

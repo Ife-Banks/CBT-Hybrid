@@ -26,7 +26,10 @@ export class DrizzleSchoolSettingsRepository implements SchoolSettingsRepository
     return (row.settings as Record<string, unknown> | null) ?? {};
   }
 
-  async update(schoolId: string, settings: Record<string, unknown>): Promise<Record<string, unknown>> {
+  async update(
+    schoolId: string,
+    settings: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
     const rows = await this.db
       .update(schools)
       .set({ settings, updatedAt: new Date() })

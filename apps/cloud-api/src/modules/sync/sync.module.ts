@@ -4,7 +4,7 @@ import { AuthModule } from '../auth/auth.module';
 import { SyncController } from './sync.controller';
 import { SyncDeviceController } from './sync-device.controller';
 import { SyncAdminController } from './sync-admin.controller';
-import { CloudSyncStore } from './sync.store';
+import { SyncStorageModule } from './sync-storage.module';
 import { ResultsModule } from '../results/results.module';
 import { DatabaseModule } from '../../shared/database/database.module';
 import {
@@ -30,22 +30,16 @@ import { SyncDeviceAdminService } from './sync-device-admin.service';
 
 const databaseUrl = process.env.DATABASE_URL;
 
-/**
- * Sync API (API spec section 13). The delta/intake routes run from an in-memory
- * store so they are available without a database; the device lifecycle routes
- * (activate, heartbeat, backups) need the database and are only mounted when
- * `DATABASE_URL` is configured.
- */
+/** Sync delta and device routes require a database-backed signed device registry. */
 @Module({
   imports: databaseUrl
-    ? [ConfigModule, ResultsModule, DatabaseModule, AuthModule]
-    : [ConfigModule, ResultsModule],
+    ? [ConfigModule, ResultsModule, DatabaseModule, AuthModule, SyncStorageModule]
+    : [ConfigModule, ResultsModule, SyncStorageModule],
   controllers: databaseUrl
     ? [SyncController, SyncDeviceController, SyncAdminController]
     : [SyncController],
   providers: databaseUrl
     ? [
-        CloudSyncStore,
         { provide: DEVICE_REPOSITORY, useClass: DrizzleDeviceRepository },
         { provide: ACTIVATION_CODE_REPOSITORY, useClass: DrizzleActivationCodeRepository },
         { provide: RELEASE_REPOSITORY, useClass: DrizzleReleaseRepository },
@@ -59,9 +53,9 @@ const databaseUrl = process.env.DATABASE_URL;
         SyncBackupService,
         SyncDeviceAdminService,
       ]
-    : [CloudSyncStore],
+    : [SyncSignatureGuard],
   exports: databaseUrl
-    ? [CloudSyncStore, SyncDeviceAdminService, RELEASE_REPOSITORY]
-    : [CloudSyncStore],
+    ? [SyncStorageModule, SyncDeviceAdminService, RELEASE_REPOSITORY]
+    : [SyncStorageModule],
 })
 export class SyncModule {}

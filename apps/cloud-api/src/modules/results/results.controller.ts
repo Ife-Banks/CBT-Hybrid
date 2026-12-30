@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import {
   Body,
   Controller,
@@ -48,6 +49,7 @@ export class ResultsController {
         studentId: parsed.student_id,
       },
       { cursor: parsed.cursor, limit: parsed.limit },
+      auth.user.role === 'teacher' ? { teacherId: auth.user.id } : {},
     );
     return {
       data: page.data,
@@ -60,6 +62,7 @@ export class ResultsController {
   @CheckAbilities({ action: 'read', subject: 'Result' })
   async detail(@CurrentAuth() auth: AuthContext, @Param('id') id: string) {
     const schoolId = requireSchool(auth);
+    if (auth.user.role === 'teacher') await this.results.assertTeacherAssignedToResult(schoolId, auth.user.id, id);
     return this.results.getDetail(schoolId, id);
   }
 
@@ -72,7 +75,7 @@ export class ResultsController {
       resultIds: dto.result_ids,
       examId: dto.exam_id,
       classId: dto.class_id,
-    });
+    }, auth.user.role === 'teacher' ? auth.user.id : undefined);
   }
 
   @Post('release')
@@ -92,6 +95,9 @@ export class ResultsController {
   @Post('withdraw')
   @CheckAbilities({ action: 'update', subject: 'Result' })
   async withdraw(@CurrentAuth() auth: AuthContext, @Body() body: unknown) {
+    if (auth.user.role !== 'school_admin') {
+      throw new ForbiddenException('Only a School Admin may withdraw released results');
+    }
     const schoolId = requireSchool(auth);
     const dto = withdrawResultsSchema.parse(body);
     return this.results.withdrawResults(schoolId, auth.user.id, {
@@ -110,6 +116,9 @@ export class ResultsController {
     @Body() body: unknown,
   ) {
     const schoolId = requireSchool(auth);
+    if (auth.user.role === 'teacher') {
+      await this.results.assertTeacherAssignedToResult(schoolId, auth.user.id, id);
+    }
     const dto = manualMarkSchema.parse(body);
     return this.results.markAnswer(schoolId, auth.user.id, id, questionId, dto);
   }

@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards, ForbiddenException } from '@nestjs/common';
 import { requireSchool } from '../../common/request-context';
 import { CheckAbilities } from '../auth/decorators/check-abilities.decorator';
 import { CurrentAuth } from '../auth/decorators/current-auth.decorator';
@@ -50,6 +50,8 @@ export class AnalyticsController {
   @Get('dashboard/admin')
   @CheckAbilities({ action: 'read', subject: 'Dashboard' })
   async adminDashboard(@CurrentAuth() auth: AuthContext) {
+    if (auth.user.role !== 'school_admin')
+      throw new ForbiddenException('School Admin access required');
     return this.analytics.generateDashboardData(requireSchool(auth), 'school_admin');
   }
 

@@ -49,16 +49,29 @@ export type UpdateSittingDto = z.infer<typeof updateSittingSchema>;
 // Question selection DTO
 export const questionSelectionSchema = z.object({
   method: z.enum(['individual', 'filter', 'random', 'import']),
-  questionIds: z.array(z.string().uuid()).optional(),
+  questionIds: z.array(z.string().uuid()).min(1).max(1000).optional(),
   filter: z.object({
     subjectId: z.string().uuid().optional(),
     levelId: z.string().uuid().optional(),
-    type: z.array(z.string()).optional(),
-    difficulty: z.array(z.string()).optional(),
+    type: z.array(z.enum(['single_choice', 'multi_choice', 'true_false', 'fill_blank', 'essay', 'matching', 'ordering'])).min(1).optional(),
+    difficulty: z.array(z.enum(['easy', 'medium', 'hard'])).min(1).optional(),
     topic: z.string().optional(),
-    tags: z.array(z.string()).optional(),
-    count: z.number().int().positive().optional(),
+    tags: z.array(z.string().min(1).max(80)).max(20).optional(),
+    count: z.number().int().positive().max(1000).optional(),
   }).optional(),
+}).superRefine((selection, context) => {
+  if (selection.method === 'individual' && !selection.questionIds?.length) {
+    context.addIssue({ code: 'custom', path: ['questionIds'], message: 'Individual selection requires questionIds' });
+  }
+  if (selection.method === 'import' && !selection.questionIds?.length) {
+    context.addIssue({ code: 'custom', path: ['questionIds'], message: 'Import selection requires questionIds from an import job' });
+  }
+  if (selection.method === 'filter' && !selection.filter) {
+    context.addIssue({ code: 'custom', path: ['filter'], message: 'Filter selection requires a filter' });
+  }
+  if (selection.method === 'random' && (!selection.filter || !selection.filter.count)) {
+    context.addIssue({ code: 'custom', path: ['filter', 'count'], message: 'Random selection requires a filter and count' });
+  }
 });
 
 export type QuestionSelection = z.infer<typeof questionSelectionSchema>;

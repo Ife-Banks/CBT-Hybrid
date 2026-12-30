@@ -5,6 +5,7 @@ import request from 'supertest';
 import { SyncController } from './sync.controller';
 import { CloudSyncStore } from './sync.store';
 import { ResultsIntakeService } from '../results/results-intake.service';
+import { SyncSignatureGuard } from './sync-signature.guard';
 
 describe('cloud sync results intake', () => {
   let app: INestApplication;
@@ -15,8 +16,15 @@ describe('cloud sync results intake', () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [SyncController],
       providers: [CloudSyncStore, { provide: ResultsIntakeService, useValue: intake }],
-    }).compile();
+    })
+      .overrideGuard(SyncSignatureGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
     app = moduleRef.createNestApplication();
+    app.use((req: { device?: { schoolId: string } }, _res: unknown, next: () => void) => {
+      req.device = { schoolId: 'school-1' };
+      next();
+    });
     await app.init();
     store = moduleRef.get(CloudSyncStore);
   });
@@ -50,7 +58,7 @@ describe('cloud sync results intake', () => {
     expect(intake.processBatch).toHaveBeenCalledWith('session.submitted', [
       { event_id: 'ev-1', payload: {} },
       { event_id: 'ev-2', payload: {} },
-    ]);
+    ], 'school-1');
   });
 
   it('rejects a malformed payload', async () => {

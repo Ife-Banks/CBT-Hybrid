@@ -84,6 +84,26 @@ describe('ResultsIntakeService', () => {
     expect(submission?.classId).toBe('class-1');
   });
 
+  it('rejects an event whose sitting belongs to another school-server tenant', async () => {
+    const outcomes = await intake.processBatch('session.started', [{
+      event_id: 'ev-cross-school',
+      payload: {
+        session_id: 'session-cross-school',
+        sitting_id: 'sitting-1',
+        exam_id: 'exam-1',
+        student_id: 'student-1',
+      },
+    }], 'school-2');
+
+    expect(outcomes).toEqual([{
+      event_id: 'ev-cross-school',
+      outcome: 'rejected',
+      code: 'SCHOOL_MISMATCH',
+      message: 'Sitting belongs to another school',
+    }]);
+    expect(await submissions.findById('session-cross-school')).toBeNull();
+  });
+
   it('marks a submission from session.submitted', async () => {
     const outcomes = await intake.processBatch('session.submitted', [
       {

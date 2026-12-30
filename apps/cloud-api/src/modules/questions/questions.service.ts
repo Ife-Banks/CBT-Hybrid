@@ -127,9 +127,19 @@ export class QuestionsService {
       throw new ConflictException('Fill-blank questions require fill_answers data');
     }
 
-    // Choice questions should have options (this will be validated when options are created separately)
-    if (['single_choice', 'multi_choice', 'true_false'].includes(dto.type)) {
-      // Options are managed separately via question_options table
+    if (dto.type === 'true_false') {
+      if (dto.correct === undefined) throw new ConflictException('True/false questions require a correct boolean answer');
+      dto.options = [
+        { label: 'A', body: 'True', isCorrect: dto.correct, sortOrder: 0 },
+        { label: 'B', body: 'False', isCorrect: !dto.correct, sortOrder: 1 },
+      ];
+    } else if (dto.type === 'single_choice' || dto.type === 'multi_choice') {
+      const options = dto.options ?? [];
+      if (options.length < 2 || options.length > 6) throw new ConflictException('Choice questions require 2 to 6 options');
+      const correctCount = options.filter((option) => option.isCorrect).length;
+      if ((dto.type === 'single_choice' && correctCount !== 1) || (dto.type === 'multi_choice' && correctCount < 2)) {
+        throw new ConflictException(dto.type === 'single_choice' ? 'Single-choice questions require exactly one correct option' : 'Multi-choice questions require at least two correct options');
+      }
     }
   }
 
@@ -146,6 +156,13 @@ export class QuestionsService {
   }
 
   async updateQuestion(id: string, dto: UpdateQuestionDto): Promise<QuestionDomainRecord> {
+    const existing = await this.getQuestion(id);
+    const resolvedCorrect = dto.options?.find((option) => option.isCorrect)?.body ?? existing.options?.find((option) => option.isCorrect)?.body;
+    this.validateQuestionData({
+      ...existing,
+      ...dto,
+      correct: existing.type === 'true_false' ? resolvedCorrect === 'True' : undefined,
+    } as CreateQuestionDto);
     return await this.questionRepo!.update(id, dto);
   }
 
@@ -184,6 +201,7 @@ export class QuestionsService {
       fillAnswers: existing.fillAnswers ?? undefined,
       matchingPairs: existing.matchingPairs ?? undefined,
       correctOrder: existing.correctOrder ?? undefined,
+      options: existing.options?.map(({ label, body, isCorrect, sortOrder, assetId }) => ({ label, body, isCorrect, sortOrder, assetId })),
     };
 
     const newQuestion = await this.questionRepo!.create(newDto, existing.schoolId, createdBy);

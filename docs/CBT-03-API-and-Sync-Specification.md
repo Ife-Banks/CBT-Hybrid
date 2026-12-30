@@ -436,9 +436,9 @@ Role: School Admin writes. Teachers read what concerns them. Covers US-3.1 to US
 | `PUT` | `/classes/:id/class-teacher` | Body `{ "teacher_id" \| null }` (US-3.5) |
 | `GET` `POST` | `/subjects` | `{ "name": "Mathematics", "code": "MTH" }` |
 | `PATCH` `DELETE` | `/subjects/:id` | Delete only when unused |
-| `GET` | `/classes/:id/subjects` | Assignments for a class |
-| `PUT` | `/classes/:id/subjects` | Replace assignments: `{ "assignments": [ { "subject_id", "teacher_id" } ] }` (US-3.4) |
-| `GET` | `/teachers/:id/assignments` | A teacher's classes and subjects |
+| `GET` | `/class-subjects` | School Admin sees all assignments; a Teacher sees their own class/subject assignments |
+| `GET` | `/class-subjects/teachers` | School Admin teacher choices for assignment management |
+| `POST` `DELETE` | `/class-subjects` | Add/remove one `{ "classId", "subjectId", "teacherId" }` assignment (US-3.4) |
 | `POST` | `/classes/:id/students` | Add students to a class: `{ "student_ids": [ ... ] }` |
 | `GET` `PUT` | `/grade-scale` | `{ "bands": [ { "min": 70, "max": 100, "grade": "A", "remark": "Excellent" } ] }`. Bands must cover 0 to 100 without gaps or overlap, else `422` (US-3.7) |
 
@@ -502,6 +502,8 @@ Validation by type (`422` with field errors):
 | `GET` | `/questions/:id/preview?style=primary\|secondary` | Student view with answers hidden (US-5.7) |
 | `POST` | `/assets` | Upload an image (`multipart`, field `file`). Returns `{ "id", "url", "width", "height" }` after resizing (US-5.2) |
 | `GET` | `/assets/:id` | Redirects to a short-lived URL |
+
+`POST /exams/:id/questions/bulk` accepts question selection modes. `{ "method": "individual", "questionIds": [...] }` adds explicitly selected approved questions. `{ "method": "filter", "filter": { "levelId", "type", "difficulty", "topic", "tags" } }` adds every matching approved question. `{ "method": "random", "filter": { ... , "count": 20 } }` randomly selects the requested number without replacement from the approved matches. `{ "method": "import", "questionIds": [...] }` adds approved questions created by an import job. All modes are restricted to the exam's school and subject; existing questions are skipped, and published or archived exams cannot be changed.
 
 ### 7.3 Imports (all kinds)
 
@@ -774,6 +776,9 @@ Templates (email, SMS, WhatsApp, in-app) are listed in `CBT-04-Build-Specificati
 | `retention` | `{ "results_years_after_leaving": 2, "sessions_months": 12 }` | as shown | BR-22 |
 | `invite_expiry_days` | `{ "staff": 7, "guardian": 14 }` | as shown | BR-03 |
 | `exam_key_digits` | integer | `6` | BR-09 |
+| `branding` | object | see below | School name, logo URL and theme colors shown across school experiences |
+
+`branding` contains `school_name` (nullable text, 120 characters maximum), `logo_url` (nullable absolute HTTP(S) URL), and `primary_color` / `secondary_color` (six-digit hex colors). School Admins update these fields with `PATCH /settings`; nested branding updates merge field by field. `GET /tenant` is public and resolves the school from its enabled subdomain, returning only the school identity and branding needed to render a tenant-branded sign-in experience. It returns `{ "tenant": null }` on the root domain.
 
 Settings that the school server needs (`strict_seats`) are sent down as `setting` changes (section 13.4).
 
@@ -796,15 +801,21 @@ Role: `platform_owner` (two-step verification required). Covers US-1.1 to US-1.6
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` `POST` | `/platform/schools` | List and create. Body `{ "name", "code", "state", "contact_email", "timezone" }`. `code` is 3 to 6 capital letters or digits, unique, and cannot be changed once students exist |
+| `GET` `POST` | `/platform/schools` | List and create. Create body includes `{ "name", "code", "state", "contact_email", "timezone", "hosting_mode" }`; `hosting_mode` is `vendor_hosted_isolated` or `school_managed`. The hosting choice records the agreement only; it does not provision a data plane or accept database credentials. `code` is 3 to 6 capital letters or digits, unique, and cannot be changed once students exist |
 | `GET` `PATCH` | `/platform/schools/:id` | Detail. Licence fields `plan`, `student_cap`, `licence_expires_on`, `status` (US-1.3) |
 | `POST` | `/platform/schools/:id/admins` | Invite the first admin: `{ "full_name", "email" }` (US-1.2) |
+| `POST` | `/platform/schools/:id/data-plane/endpoint` | For a configured `school_managed` or `vendor_hosted_isolated` agreement, register `{ "endpoint": "https://..." }`. HTTPS required; credentials, query and fragment are rejected. This stores an unverified API origin only, never a DB URL, and does not enable routing. |
+| `POST` | `/platform/schools/:id/data-plane/challenge` | Issue a one-use 15-minute token for the data-plane operator to configure and claim the endpoint. Returned once. |
+| `POST` | `/platform/data-plane/claim` | Public one-use callback `{ "token", "endpoint", "protocol_version": 1, "public_key", "signature" }`. The control plane atomically consumes the challenge only when the data plane proves Ed25519 key possession and the reported HTTPS origin matches the registered value. |
+| `GET` | `/platform/data-plane/:schoolCode` | Public minimal directory lookup for the pre-login screen. Returns hosting mode and setup state. It returns an API origin only for an active, verified data plane; it never returns DB credentials or student data. |
 | `GET` | `/platform/devices` | All school servers with health and flags (US-1.5) |
 | `GET` | `/platform/devices/:id` | One server, including its last heartbeat and outbox state |
 | `POST` | `/platform/devices/:id/revoke` | US-1.6 |
 | `GET` `POST` | `/platform/releases` | List and publish software releases that heartbeats offer |
 
 A new school gets the default grade scale and default settings (US-1.1).
+
+The first-admin endpoint creates a pending School Admin account and returns its one-time invitation URL to the Platform Owner for delivery. The admin opens that URL in the Cloud Web invitation page and submits a password to `POST /invitations/admin/claim` with `{ "token", "password" }`. A successful claim activates the account and requires authenticator setup before normal portal access; the setup endpoints remain available while setup is pending. Tokens are single-use, expire, and are stored only as a hash. Invalid, expired, and already-used links return `410 INVITATION_UNAVAILABLE` without revealing which condition occurred. This flow is separate from parent and staff invitations in section 4.
 
 ### 12.2 School servers (School Admin and Platform Owner)
 

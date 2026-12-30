@@ -19,6 +19,8 @@ export interface CreateNotificationInput {
   template: string;
   payload?: Record<string, unknown> | null;
   status?: NotificationStatus;
+  /** Used by the in-memory test repository; durable repositories resolve from the linked account. */
+  recipientEmail?: string | null;
 }
 
 export interface NotificationFilter {
@@ -41,11 +43,13 @@ export interface NotificationRepository {
   list(filter: NotificationFilter): Promise<NotificationRecord[]>;
   /** Count of paid-channel messages created since `since` (US-13.3). */
   countPaidSince(schoolId: string, since: Date): Promise<number>;
+  resolveRecipientEmail(record: NotificationRecord): Promise<string | null>;
 }
 
 @Injectable()
 export class InMemoryNotificationRepository implements NotificationRepository {
   private readonly notifications = new Map<string, NotificationRecord>();
+  private readonly recipientEmails = new Map<string, string>();
   private counter = 0;
 
   async create(input: CreateNotificationInput): Promise<NotificationRecord> {
@@ -68,7 +72,12 @@ export class InMemoryNotificationRepository implements NotificationRepository {
       createdAt: new Date(),
     };
     this.notifications.set(record.id, record);
+    if (input.recipientEmail) this.recipientEmails.set(record.id, input.recipientEmail);
     return clone(record);
+  }
+
+  async resolveRecipientEmail(record: NotificationRecord): Promise<string | null> {
+    return this.recipientEmails.get(record.id) ?? null;
   }
 
   async findById(id: string): Promise<NotificationRecord | null> {
@@ -112,6 +121,7 @@ export class InMemoryNotificationRepository implements NotificationRepository {
 
   clear(): void {
     this.notifications.clear();
+    this.recipientEmails.clear();
     this.counter = 0;
   }
 }

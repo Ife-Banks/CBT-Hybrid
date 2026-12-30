@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, integer, boolean, pgEnum, index, unique, jsonb, primaryKey, numeric, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { pgTable, text, timestamp, integer, boolean, pgEnum, index, unique, jsonb, primaryKey, numeric, serial, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql, eq } from 'drizzle-orm';
 
 // Enums - aligned with Phase 2 domain types
@@ -391,6 +391,19 @@ export const classes = pgTable('classes', {
   schoolSectionIdx: index('idx_classes_school_section').on(table.schoolId, table.section),
 }));
 
+// Class/subject/teacher assignments are the source of teacher data access.
+export const classSubjects = pgTable('class_subjects', {
+  schoolId: text('school_id').notNull().references(() => schools.id, { onDelete: 'cascade' }),
+  classId: text('class_id').notNull().references(() => classes.id, { onDelete: 'cascade' }),
+  subjectId: text('subject_id').notNull().references(() => subjects.id, { onDelete: 'cascade' }),
+  teacherId: text('teacher_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.classId, table.subjectId, table.teacherId] }),
+  schoolClassTeacherIdx: index('idx_class_subjects_school_teacher').on(table.schoolId, table.teacherId, table.classId),
+  schoolSubjectIdx: index('idx_class_subjects_school_subject').on(table.schoolId, table.subjectId),
+}));
+
 // Exams table
 export const exams = pgTable('exams', {
   id: text('id').primaryKey().default(sql`gen_random_uuid()::text`),
@@ -745,6 +758,20 @@ export const deviceNonces = pgTable('device_nonces', {
   seenIdx: index('idx_device_nonces_seen').on(table.seenAt),
 }));
 
+// Durable, school-scoped change log used by the signed school-server delta API.
+export const syncChanges = pgTable('sync_changes', {
+  id: serial('id').primaryKey(),
+  schoolId: text('school_id').notNull().references(() => schools.id, { onDelete: 'cascade' }),
+  entityType: text('entity_type').notNull(),
+  entityId: text('entity_id').notNull(),
+  version: integer('version').notNull(),
+  payload: jsonb('payload').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  schoolCursorIdx: index('idx_sync_changes_school_cursor').on(table.schoolId, table.id),
+  schoolEntityIdx: index('idx_sync_changes_school_entity').on(table.schoolId, table.entityType, table.entityId, table.version),
+}));
+
 // Types
 export type School = typeof schools.$inferSelect;
 export type NewSchool = typeof schools.$inferInsert;
@@ -805,6 +832,8 @@ export type NewImportJobRow = typeof importJobRows.$inferInsert;
 // Phase 6: Exam Engine Types
 export type Class = typeof classes.$inferSelect;
 export type NewClass = typeof classes.$inferInsert;
+export type ClassSubject = typeof classSubjects.$inferSelect;
+export type NewClassSubject = typeof classSubjects.$inferInsert;
 
 export type Exam = typeof exams.$inferSelect;
 export type NewExam = typeof exams.$inferInsert;

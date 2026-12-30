@@ -142,4 +142,12 @@ export class ConfigService {
   get syncBackupKeep(): number {
     return this.env.SYNC_BACKUP_KEEP;
   }
+
+  get smtpUrl(): string | undefined {
+    return this.env.SMTP_URL;
+  }
+
+  get mailFrom(): string {
+    return this.env.MAIL_FROM;
+  }
 }

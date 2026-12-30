@@ -34,6 +34,7 @@ export interface QuestionDomainRecord {
   fillAnswers?: Record<string, unknown>;
   matchingPairs?: Array<{ left: string; right: string }>;
   correctOrder?: string[];
+  options?: QuestionOptionDomainRecord[];
   status: 'draft' | 'approved' | 'retired';
   supersedesId?: string;
   version: number;
@@ -95,6 +96,7 @@ export interface CreateQuestionDto {
   matchingPairs?: Array<{ left: string; right: string }>;
   correctOrder?: string[];
   options?: CreateQuestionOptionDto[];
+  correct?: boolean;
 }
 
 export interface UpdateQuestionDto {
@@ -109,6 +111,7 @@ export interface UpdateQuestionDto {
   fillAnswers?: Record<string, unknown>;
   matchingPairs?: Array<{ left: string; right: string }>;
   correctOrder?: string[];
+  options?: CreateQuestionOptionDto[];
   status?: 'draft' | 'approved' | 'retired';
 }
 
@@ -266,8 +269,8 @@ export interface UpdateQuestionOptionDto {
 export interface QuestionFilterDto {
   subjectId?: string;
   levelId?: string;
-  type?: string;
-  difficulty?: string;
+  type?: string | string[];
+  difficulty?: string | string[];
   topic?: string;
   tags?: string[];
   status?: string;

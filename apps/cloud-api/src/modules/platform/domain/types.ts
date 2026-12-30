@@ -8,6 +8,14 @@
  */
 
 export type SchoolStatus = 'active' | 'suspended';
+export type HostingMode = 'vendor_hosted_isolated' | 'school_managed' | 'legacy_shared';
+export type HostingSetupStatus =
+  | 'provisioning_required'
+  | 'awaiting_school_endpoint'
+  | 'endpoint_verification_required'
+  | 'challenge_issued'
+  | 'ready'
+  | 'legacy_shared';
 
 /** A `schools` row, camel-cased for the service layer. */
 export interface SchoolRecord {
@@ -20,6 +28,9 @@ export interface SchoolRecord {
   maxStudents: number | null;
   licenceExpires: Date | null;
   settings: Record<string, unknown>;
+  hostingMode?: HostingMode;
+  hostingSetupStatus?: HostingSetupStatus;
+  dataPlaneEndpoint?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -31,6 +42,7 @@ export interface CreateSchoolInput {
   state: string | null;
   contactEmail: string | null;
   timezone: string;
+  hostingMode: Exclude<HostingMode, 'legacy_shared'>;
   plan: string | null;
   studentCap: number | null;
   /** `YYYY-MM-DD`; stored as midnight UTC. */
@@ -50,11 +62,19 @@ export interface UpdateSchoolInput {
   status?: SchoolStatus;
 }
 
+/** School-managed API address. Deliberately contains no database credentials. */
+export interface RegisterSchoolEndpointInput {
+  endpoint: string;
+}
+
 /** The `schools.settings` keys the platform owns. */
 export interface PlatformSchoolSettings {
   plan?: string | null;
   state?: string | null;
   contact_email?: string | null;
+  hosting_mode?: HostingMode;
+  hosting_setup_status?: HostingSetupStatus;
+  data_plane_endpoint?: string | null;
 }
 
 /**
@@ -77,6 +97,9 @@ export interface SchoolView {
   name: string;
   status: string;
   timezone: string;
+  hosting_mode: HostingMode;
+  hosting_setup_status: HostingSetupStatus;
+  data_plane_endpoint: string | null;
   state: string | null;
   contact_email: string | null;
   plan: string | null;

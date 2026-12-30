@@ -17,7 +17,7 @@ export type ServiceHealth = z.infer<typeof ServiceHealthSchema>;
  * is `ok`.
  */
 export const HealthCheckSchema = z.object({
-  status: z.enum(['ok', 'error']),
+  status: z.enum(['ok', 'error', 'degraded']),
   service: z.string(),
   version: z.string(),
   timestamp: z.iso.datetime(),

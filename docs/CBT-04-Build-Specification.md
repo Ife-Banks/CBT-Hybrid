@@ -165,7 +165,7 @@ Build these once in M0 to M2. Every later milestone uses them.
 | 3.8 | **Row-Level Security** | Enable Postgres RLS from the start on every table with `school_id`. Each request's transaction runs `SET LOCAL app.school_id = ...`. The app connects as a non-superuser role. `/platform/*` routes use a separate role that may bypass RLS. This is a second line of defence behind the repositories |
 | 3.9 | **Audit** | `audit.log({ actor, action, entity, entity_id, before, after })` writes in the **same transaction** as the change. The application database role has `INSERT` and `SELECT` on `audit_logs` only, never `UPDATE` or `DELETE`. Action names from API spec 11.4 |
 | 3.10 | **Jobs** | BullMQ queues: `email`, `sms`, `whatsapp`, `import`, `pack`, `remark`, `notify`, `maintenance`. Handlers are idempotent. Retries with exponential backoff. Failed jobs go to a dead-letter set the Platform Owner can see |
-| 3.11 | **Notification adapters** | Interface `send(channel, to, template, vars) -> { provider_ref }`. Implementations: `console` (dev, prints), an email provider (SMTP or API), SMS and WhatsApp providers (chosen later behind the same interface). Spending caps (US-13.3) are enforced before sending. Templates in section 10 |
+| 3.11 | **Notification adapters** | Provider-neutral SMTP email transport sends score-free parent result notices when configured; absent SMTP leaves email queued. SMS and WhatsApp adapters remain future work behind the notification service. Spending caps (US-13.3) are enforced before queueing paid channels. Templates in section 10 |
 | 3.12 | **Object storage** | Interface `put`, `get`, `signedUrl`. Implementations: S3-compatible (production, MinIO in dev) and local folder (tests) |
 | 3.13 | **Logging** | pino JSON with `request_id`. **Never log** passwords, tokens, OTP codes, student codes, exam keys, wrapped keys, device secrets, or answer content. Redaction list in config |
 | 3.14 | **Text** | All user-facing strings live in `messages/en.json` per app (US scope: English only, ready for translation). No sentence is built from fragments |
@@ -1016,6 +1016,7 @@ WhatsApp business messages sent outside a customer-initiated conversation normal
 | Variable | Purpose |
 |---|---|
 | `NODE_ENV`, `PORT`, `PUBLIC_URL` | Basics. `PUBLIC_URL` builds invite and portal links |
+| `APP_BASE_DOMAIN` | Root domain for school tenant hosts such as `jaimurie.cbt.app` |
 | `DATABASE_URL`, `DATABASE_URL_PLATFORM` | App role and platform role connections |
 | `REDIS_URL` | Rate limits, nonces, queues |
 | `SESSION_SECRET` | Signs CSRF and cookies |

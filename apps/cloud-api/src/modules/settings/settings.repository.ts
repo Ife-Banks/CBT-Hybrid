@@ -22,7 +22,10 @@ export class InMemorySchoolSettingsRepository implements SchoolSettingsRepositor
     return found ? clone(found) : null;
   }
 
-  async update(schoolId: string, settings: Record<string, unknown>): Promise<Record<string, unknown>> {
+  async update(
+    schoolId: string,
+    settings: Record<string, unknown>,
+  ): Promise<Record<string, unknown>> {
     const stored = clone(settings);
     this.settings.set(schoolId, stored);
     return clone(stored);

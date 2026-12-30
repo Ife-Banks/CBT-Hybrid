@@ -4,10 +4,8 @@ import {
   type SchoolSettings,
   type SchoolSettingsPatch,
 } from './settings.types';
-import {
-  SCHOOL_SETTINGS_REPOSITORY,
-  type SchoolSettingsRepository,
-} from './settings.repository';
+import { SCHOOL_SETTINGS_REPOSITORY, type SchoolSettingsRepository } from './settings.repository';
+import { USER_REPOSITORY, type UserRepository } from '../auth/repositories/user.repository';
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value)
@@ -24,6 +22,7 @@ function asRecord(value: unknown): Record<string, unknown> {
 export class SettingsService {
   constructor(
     @Inject(SCHOOL_SETTINGS_REPOSITORY) private readonly repository: SchoolSettingsRepository,
+    @Inject(USER_REPOSITORY) private readonly users: UserRepository,
   ) {}
 
   async get(schoolId: string): Promise<SchoolSettings> {
@@ -41,12 +40,38 @@ export class SettingsService {
     const merged: Record<string, unknown> = {
       ...raw,
       ...patch,
-      paid_channels_enabled: { ...asRecord(raw.paid_channels_enabled), ...(patch.paid_channels_enabled ?? {}) },
+      branding: { ...asRecord(raw.branding), ...(patch.branding ?? {}) },
+      paid_channels_enabled: {
+        ...asRecord(raw.paid_channels_enabled),
+        ...(patch.paid_channels_enabled ?? {}),
+      },
       retention: { ...asRecord(raw.retention), ...(patch.retention ?? {}) },
-      invite_expiry_days: { ...asRecord(raw.invite_expiry_days), ...(patch.invite_expiry_days ?? {}) },
+      invite_expiry_days: {
+        ...asRecord(raw.invite_expiry_days),
+        ...(patch.invite_expiry_days ?? {}),
+      },
     };
     const settings = normalizeSchoolSettings(merged);
     await this.repository.update(schoolId, { ...raw, ...settings });
     return settings;
+  }
+
+  async getDomain(schoolId: string): Promise<{ subdomain: string | null; enabled: boolean }> {
+    return this.users.getSchoolSubdomain(schoolId);
+  }
+
+  async setDomain(
+    schoolId: string,
+    subdomain: string | null,
+  ): Promise<{ subdomain: string | null; enabled: boolean }> {
+    await this.users.setSchoolSubdomain(schoolId, subdomain);
+    return this.users.getSchoolSubdomain(schoolId);
+  }
+
+  async resolvePublicTenant(subdomain: string) {
+    const tenant = await this.users.findSchoolBySubdomain(subdomain);
+    if (!tenant) return null;
+    const settings = await this.get(tenant.id);
+    return { ...tenant, branding: settings.branding };
   }
 }

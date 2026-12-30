@@ -41,32 +41,32 @@ export class ResultsIntakeService {
     @Inject(RESULTS_DIRECTORY) private readonly directory: DirectoryRepository,
   ) {}
 
-  async processBatch(type: string, events: SyncEvent[]): Promise<IntakeOutcome[]> {
+  async processBatch(type: string, events: SyncEvent[], expectedSchoolId?: string): Promise<IntakeOutcome[]> {
     const outcomes: IntakeOutcome[] = [];
     for (const event of events) {
       if (this.seen.has(event.event_id)) {
         outcomes.push({ event_id: event.event_id, outcome: 'duplicate' });
         continue;
       }
-      const outcome = await this.processEvent(type, event);
+      const outcome = await this.processEvent(type, event, expectedSchoolId);
       if (outcome.outcome !== 'rejected') this.seen.add(event.event_id);
       outcomes.push(outcome);
     }
     return outcomes;
   }
 
-  private async processEvent(type: string, event: SyncEvent): Promise<IntakeOutcome> {
+  private async processEvent(type: string, event: SyncEvent, expectedSchoolId?: string): Promise<IntakeOutcome> {
     const payload = (event.payload ?? {}) as Record<string, unknown>;
     try {
       switch (type) {
         case 'session.started':
-          return await this.onSessionStarted(event.event_id, payload);
+          return await this.onSessionStarted(event.event_id, payload, expectedSchoolId);
         case 'session.submitted':
-          return await this.onSessionSubmitted(event.event_id, payload);
+          return await this.onSessionSubmitted(event.event_id, payload, expectedSchoolId);
         case 'session.scored':
-          return await this.onSessionScored(event.event_id, payload);
+          return await this.onSessionScored(event.event_id, payload, expectedSchoolId);
         case 'session.reset':
-          return await this.onSessionReset(event.event_id, payload);
+          return await this.onSessionReset(event.event_id, payload, expectedSchoolId);
         default:
           // sitting.opened / sitting.closed and any future type are acknowledged
           // without a local side effect so a school does not retry them.
@@ -82,6 +82,7 @@ export class ResultsIntakeService {
   private async onSessionStarted(
     eventId: string,
     payload: Record<string, unknown>,
+    expectedSchoolId?: string,
   ): Promise<IntakeOutcome> {
     const sessionId = str(payload.session_id);
     const sittingId = str(payload.sitting_id);
@@ -92,6 +93,9 @@ export class ResultsIntakeService {
     }
     const sitting = await this.directory.getSitting(sittingId);
     if (!sitting) return reject(eventId, 'SITTING_UNKNOWN', 'Sitting is not in this school');
+    if (expectedSchoolId && sitting.schoolId !== expectedSchoolId) {
+      return reject(eventId, 'SCHOOL_MISMATCH', 'Sitting belongs to another school');
+    }
 
     await this.submissions.upsert({
       id: sessionId,
@@ -110,6 +114,7 @@ export class ResultsIntakeService {
   private async onSessionSubmitted(
     eventId: string,
     payload: Record<string, unknown>,
+    expectedSchoolId?: string,
   ): Promise<IntakeOutcome> {
     const sessionId = str(payload.session_id);
     const sittingId = str(payload.sitting_id);
@@ -120,6 +125,9 @@ export class ResultsIntakeService {
     }
     const sitting = await this.directory.getSitting(sittingId);
     if (!sitting) return reject(eventId, 'SITTING_UNKNOWN', 'Sitting is not in this school');
+    if (expectedSchoolId && sitting.schoolId !== expectedSchoolId) {
+      return reject(eventId, 'SCHOOL_MISMATCH', 'Sitting belongs to another school');
+    }
 
     const answers = Array.isArray(payload.answers) ? payload.answers : [];
     await this.results.processSubmission({
@@ -154,11 +162,15 @@ export class ResultsIntakeService {
   private async onSessionScored(
     eventId: string,
     payload: Record<string, unknown>,
+    expectedSchoolId?: string,
   ): Promise<IntakeOutcome> {
     const sessionId = str(payload.session_id);
     if (!sessionId) return reject(eventId, 'PAYLOAD_INVALID', 'session.scored requires session_id');
     const submission = await this.submissions.findById(sessionId);
     if (!submission) return reject(eventId, 'SESSION_UNKNOWN', 'No submission for this session yet');
+    if (expectedSchoolId && submission.schoolId !== expectedSchoolId) {
+      return reject(eventId, 'SCHOOL_MISMATCH', 'Session belongs to another school');
+    }
 
     await this.results.recordSchoolScore(submission.schoolId, sessionId, {
       score: number(payload.score) ?? 0,
@@ -172,11 +184,15 @@ export class ResultsIntakeService {
   private async onSessionReset(
     eventId: string,
     payload: Record<string, unknown>,
+    expectedSchoolId?: string,
   ): Promise<IntakeOutcome> {
     const sessionId = str(payload.session_id);
     if (!sessionId) return reject(eventId, 'PAYLOAD_INVALID', 'session.reset requires session_id');
     const submission = await this.submissions.findById(sessionId);
     if (!submission) return { event_id: eventId, outcome: 'accepted' };
+    if (expectedSchoolId && submission.schoolId !== expectedSchoolId) {
+      return reject(eventId, 'SCHOOL_MISMATCH', 'Session belongs to another school');
+    }
     await this.results.voidSubmission(submission.schoolId, sessionId);
     return { event_id: eventId, outcome: 'accepted' };
   }

@@ -5,6 +5,7 @@ import { DrizzleService } from '../../shared/database/drizzle.service';
 import { AuthModule } from '../auth/auth.module';
 import { DrizzleSchoolSettingsRepository } from './drizzle-settings.repository';
 import { SettingsController } from './settings.controller';
+import { TenantController } from './tenant.controller';
 import {
   InMemorySchoolSettingsRepository,
   SCHOOL_SETTINGS_REPOSITORY,
@@ -19,7 +20,7 @@ import { SettingsService } from './settings.service';
  */
 @Module({
   imports: [DatabaseModule.register(), AuthModule],
-  controllers: [SettingsController],
+  controllers: [SettingsController, TenantController],
   providers: [
     {
       provide: SCHOOL_SETTINGS_REPOSITORY,

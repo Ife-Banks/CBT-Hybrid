@@ -10,6 +10,7 @@ export function toSessionUser(user: UserRecord): SessionUser {
     full_name: user.fullName,
     ...(user.school ? { school: { ...user.school } } : {}),
     must_change_password: user.mustChangePassword,
+    totp_enabled: user.totpEnabled,
   };
 }
 

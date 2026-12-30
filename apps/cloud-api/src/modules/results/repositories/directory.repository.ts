@@ -20,6 +20,7 @@ export const RESULTS_DIRECTORY = Symbol('RESULTS_DIRECTORY');
  */
 export interface DirectoryRepository {
   getExam(examId: string): Promise<ExamInfo | null>;
+  hasTeacherAssignment(schoolId: string, teacherId: string, classId: string | null, subjectId: string | null): Promise<boolean>;
   /** The exam's questions with `exam_questions.marks_override` already applied. */
   listExamQuestions(examId: string): Promise<ExamQuestionKeyInfo[]>;
   getStudent(studentId: string): Promise<StudentInfo | null>;
@@ -62,6 +63,15 @@ export class InMemoryDirectoryRepository implements DirectoryRepository {
   private readonly guardianships: GuardianshipInfo[] = [];
   private readonly invitations = new Map<string, InvitationStub>();
   private readonly importJobs = new Map<string, ImportJobStub>();
+  private readonly teacherAssignments = new Set<string>();
+
+  seedTeacherAssignment(schoolId: string, classId: string, subjectId: string, teacherId: string): void {
+    this.teacherAssignments.add(`${schoolId}:${classId}:${subjectId}:${teacherId}`);
+  }
+
+  async hasTeacherAssignment(schoolId: string, teacherId: string, classId: string | null, subjectId: string | null): Promise<boolean> {
+    return classId !== null && subjectId !== null && this.teacherAssignments.has(`${schoolId}:${classId}:${subjectId}:${teacherId}`);
+  }
 
   seedExam(exam: ExamInfo): void {
     this.exams.set(exam.id, { ...exam, classIds: [...exam.classIds] });
@@ -196,5 +206,6 @@ export class InMemoryDirectoryRepository implements DirectoryRepository {
     this.guardianships.length = 0;
     this.invitations.clear();
     this.importJobs.clear();
+    this.teacherAssignments.clear();
   }
 }

@@ -5,6 +5,7 @@ import { ExamPackService, type ExamPackConfig } from './exam-pack.service';
 import type { ExamRepository, ExamPackRepository, PackSourceRepository } from './repositories';
 import type { ExamPackDomainRecord, PackSourceBundle } from './domain/types';
 import type { PackStore } from './pack-store';
+import type { CloudSyncStore } from '../sync/sync.store';
 
 const crypto = new ExamCrypto();
 const { publicKeyPem, privateKeyPem } = crypto.generateSigningKeyPair();
@@ -70,6 +71,7 @@ describe('ExamPackService', () => {
   let examPackRepo: ExamPackRepository;
   let packStore: PackStore;
   let auditService: { record: ReturnType<typeof vi.fn> };
+  let syncStore: { upsertPack: ReturnType<typeof vi.fn> };
   let config: ExamPackConfig;
   let savedPacks: Map<string, Uint8Array>;
 
@@ -95,6 +97,7 @@ describe('ExamPackService', () => {
       delete: vi.fn(),
     } as unknown as PackStore;
     auditService = { record: vi.fn() };
+    syncStore = { upsertPack: vi.fn().mockResolvedValue({}) };
     config = {
       signingPrivateKeyPem: privateKeyPem,
       signingKeyId: 'ps-test',
@@ -110,6 +113,7 @@ describe('ExamPackService', () => {
       packStore,
       auditService,
       config,
+      syncStore as unknown as CloudSyncStore,
     );
   });
 
@@ -136,6 +140,11 @@ describe('ExamPackService', () => {
       expect(record.signature.length).toBeGreaterThan(0);
       expect(record.storageKey).toBe('school-1/exam-1/pack-exam-1-v1.cbtpack');
       expect(packStore.save).toHaveBeenCalledOnce();
+      expect(syncStore.upsertPack).toHaveBeenCalledWith('school-1', expect.objectContaining({
+        pack_id: 'pack-1',
+        pack_key: Buffer.from(PACK_KEY).toString('base64'),
+        pack_bytes: Buffer.from(savedPacks.get(record.storageKey)!).toString('base64'),
+      }));
       expect(auditService.record).toHaveBeenCalledWith(
         expect.objectContaining({ action: 'exam.pack_built', schoolId: 'school-1', actorUserId: 'user-1' }),
       );
@@ -217,13 +226,14 @@ describe('ExamPackService', () => {
       };
       vi.mocked(examPackRepo.findById).mockResolvedValue(pack);
 
-      await expect(service.getPack('pack-1')).resolves.toEqual(pack);
+      vi.mocked(examRepo.findById).mockResolvedValue(examFixture());
+      await expect(service.getPack('pack-1', 'school-1')).resolves.toEqual(pack);
     });
 
     it('throws NotFoundException for an unknown pack', async () => {
       vi.mocked(examPackRepo.findById).mockResolvedValue(null);
 
-      await expect(service.getPack('missing')).rejects.toThrow(NotFoundException);
+      await expect(service.getPack('missing', 'school-1')).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -287,7 +297,7 @@ describe('ExamPackService', () => {
       const record = await service.generatePack('exam-1', 'school-1', 'user-1');
       vi.mocked(examPackRepo.findById).mockResolvedValue(record);
 
-      const { bytes } = await service.downloadPack(record.id);
+      const { bytes } = await service.downloadPack(record.id, 'school-1');
 
       expect(bytes.length).toBe(record.sizeBytes);
     });

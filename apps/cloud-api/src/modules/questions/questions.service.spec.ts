@@ -65,6 +65,10 @@ describe('QuestionsService', () => {
     fillAnswers: undefined,
     matchingPairs: undefined,
     correctOrder: undefined,
+    options: [
+      { id: 'option-a', questionId: 'question-1', label: 'A', body: '4', isCorrect: true, sortOrder: 0 },
+      { id: 'option-b', questionId: 'question-1', label: 'B', body: '5', isCorrect: false, sortOrder: 1 },
+    ],
     status: 'draft',
     version: 1,
     usageCount: 0,
@@ -295,6 +299,10 @@ describe('QuestionsService', () => {
           type: 'single_choice',
           stem: 'What is 2 + 2?',
           marks: 1,
+          options: [
+            { label: 'A', body: '4', isCorrect: true, sortOrder: 0 },
+            { label: 'B', body: '5', isCorrect: false, sortOrder: 1 },
+          ],
           difficulty: 'easy',
           topic: 'Arithmetic',
           tags: ['basic', 'addition'],
@@ -313,6 +321,28 @@ describe('QuestionsService', () => {
         'school-1',
         'user-1',
       );
+    });
+
+    it('rejects choice questions without a correct option', async () => {
+      await expect(service.createQuestion({
+        subjectId: 'subject-1', type: 'single_choice', stem: 'Choose', marks: 1,
+        options: [
+          { label: 'A', body: 'One', isCorrect: false, sortOrder: 0 },
+          { label: 'B', body: 'Two', isCorrect: false, sortOrder: 1 },
+        ],
+      }, 'school-1', 'user-1')).rejects.toThrow(ConflictException);
+      expect(questionRepo.create).not.toHaveBeenCalled();
+    });
+
+    it('creates the two true/false options from the correct boolean', async () => {
+      vi.mocked(questionRepo.create).mockResolvedValue(mockQuestion);
+      await service.createQuestion({ subjectId: 'subject-1', type: 'true_false', stem: 'True?', marks: 1, correct: false }, 'school-1', 'user-1');
+      expect(questionRepo.create).toHaveBeenCalledWith(expect.objectContaining({
+        options: [
+          { label: 'A', body: 'True', isCorrect: false, sortOrder: 0 },
+          { label: 'B', body: 'False', isCorrect: true, sortOrder: 1 },
+        ],
+      }), 'school-1', 'user-1');
     });
 
     it('should get a question by id', async () => {
@@ -354,6 +384,7 @@ describe('QuestionsService', () => {
 
     it('should update a question', async () => {
       const updated = { ...mockQuestion, stem: 'What is 3 + 3?' };
+      vi.mocked(questionRepo.findById).mockResolvedValue(mockQuestion);
       vi.mocked(questionRepo.update).mockResolvedValue(updated);
 
       const result = await service.updateQuestion('question-1', { stem: 'What is 3 + 3?' });
@@ -625,12 +656,20 @@ describe('QuestionsService', () => {
             type: 'single_choice',
             stem: 'Question 1',
             marks: 1,
+            options: [
+              { label: 'A', body: 'Yes', isCorrect: true, sortOrder: 0 },
+              { label: 'B', body: 'No', isCorrect: false, sortOrder: 1 },
+            ],
           },
           {
             subjectId: 'subject-1',
             type: 'single_choice',
             stem: 'Question 2',
             marks: 1,
+            options: [
+              { label: 'A', body: 'Yes', isCorrect: true, sortOrder: 0 },
+              { label: 'B', body: 'No', isCorrect: false, sortOrder: 1 },
+            ],
           },
         ],
       };

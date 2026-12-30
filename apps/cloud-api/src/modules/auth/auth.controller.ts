@@ -171,6 +171,19 @@ export class AuthController {
       ip: request.ip ?? 'unknown',
       userAgent: typeof userAgent === 'string' ? userAgent : '',
       requestId: request.requestId ?? 'unknown',
+      tenantSlug: this.tenantSlug(request.headers.host),
     };
+  }
+
+  private tenantSlug(hostHeader: string | string[] | undefined): string | undefined {
+    const rawHost = typeof hostHeader === 'string' ? hostHeader : '';
+    const host = rawHost.split(':')[0]?.trim().toLowerCase();
+    const base = String(this.config.get('APP_BASE_DOMAIN') ?? 'cbt.app').toLowerCase();
+    if (!host || host === base || host === 'localhost' || /^\d+(\.\d+){3}$/.test(host))
+      return undefined;
+    const suffix = `.${base}`;
+    if (!host.endsWith(suffix)) return undefined;
+    const slug = host.slice(0, -suffix.length);
+    return /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])?$/.test(slug) ? slug : undefined;
   }
 }

@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { SyncController } from './sync.controller';
 import { CloudSyncStore } from './sync.store';
+import { SyncSignatureGuard } from './sync-signature.guard';
 
 describe('cloud sync API', () => {
   let app: INestApplication;
@@ -13,8 +14,15 @@ describe('cloud sync API', () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [SyncController],
       providers: [CloudSyncStore],
-    }).compile();
+    })
+      .overrideGuard(SyncSignatureGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
     app = moduleRef.createNestApplication();
+    app.use((req: { device?: { schoolId: string } }, _res: unknown, next: () => void) => {
+      req.device = { schoolId: 'school-1' };
+      next();
+    });
     await app.init();
     store = moduleRef.get(CloudSyncStore);
   });

@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, count, desc, eq, inArray } from 'drizzle-orm';
 import {
+  classSubjects,
   classes,
   examClasses,
   examQuestions,
@@ -85,6 +86,15 @@ export class DrizzleDirectoryRepository implements DirectoryRepository {
       showScoreToStudent: exam.showScoreToStudent,
       createdBy: exam.createdBy,
     };
+  }
+
+  async hasTeacherAssignment(schoolId: string, teacherId: string, classId: string | null, subjectId: string | null): Promise<boolean> {
+    if (!classId || !subjectId) return false;
+    const [assignment] = await this.db.select({ teacherId: classSubjects.teacherId }).from(classSubjects).where(and(
+      eq(classSubjects.schoolId, schoolId), eq(classSubjects.teacherId, teacherId),
+      eq(classSubjects.classId, classId), eq(classSubjects.subjectId, subjectId),
+    )).limit(1);
+    return Boolean(assignment);
   }
 
   async listExams(schoolId: string, options: { createdBy?: string } = {}): Promise<ExamInfo[]> {

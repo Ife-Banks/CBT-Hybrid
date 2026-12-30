@@ -87,6 +87,7 @@ describe('DevSeedService', () => {
   it('is ignored in production', async () => {
     setEnv('AUTH_DEV_SEED', JSON.stringify([ADMIN]));
     setEnv('NODE_ENV', 'production');
+    setEnv('DATABASE_URL', 'postgres://user:secret@localhost:5432/cbt');
     setEnv('SESSION_SECRET', 'x'.repeat(32));
     const { users, service } = build();
     await service.onModuleInit();

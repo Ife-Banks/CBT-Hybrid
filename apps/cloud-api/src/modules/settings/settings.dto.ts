@@ -1,6 +1,12 @@
 import { z } from 'zod';
 
 export const schoolSettingsPatchSchema = z.object({
+  branding: z.object({
+    school_name: z.string().trim().min(1).max(120).nullable().optional(),
+    logo_url: z.string().trim().min(1).max(2048).nullable().optional(),
+    primary_color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+    secondary_color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  }).optional(),
   release_policy: z.enum(['admin_only', 'class_teacher']).optional(),
   require_question_approval: z.boolean().optional(),
   notify_on_remark: z.boolean().optional(),
@@ -28,3 +34,14 @@ export const schoolSettingsPatchSchema = z.object({
 });
 
 export type SchoolSettingsPatchDto = z.infer<typeof schoolSettingsPatchSchema>;
+
+export const schoolDomainPatchSchema = z.object({
+  subdomain: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .min(3)
+    .max(40)
+    .regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/)
+    .nullable(),
+});

@@ -45,10 +45,13 @@ export class ExamsService {
     return cls;
   }
 
-  async getClass(id: string): Promise<ClassDomainRecord> {
+  async getClass(id: string, schoolId: string): Promise<ClassDomainRecord> {
     const cls = await this.classRepo!.findById(id);
     if (!cls) {
       throw new NotFoundException('Class not found');
+    }
+    if (cls.schoolId !== schoolId) {
+      throw new ConflictException('Class does not belong to this school');
     }
     return cls;
   }
@@ -113,10 +116,13 @@ export class ExamsService {
     return exam;
   }
 
-  async getExam(id: string): Promise<ExamDomainRecord> {
+  async getExam(id: string, schoolId: string): Promise<ExamDomainRecord> {
     const exam = await this.examRepo!.findById(id);
     if (!exam) {
       throw new NotFoundException('Exam not found');
+    }
+    if (exam.schoolId !== schoolId) {
+      throw new ConflictException('Exam does not belong to this school');
     }
     return exam;
   }
@@ -125,8 +131,8 @@ export class ExamsService {
     return this.examRepo!.findBySchoolId(schoolId);
   }
 
-  async listExamsBySubject(subjectId: string): Promise<ExamDomainRecord[]> {
-    return this.examRepo!.findBySubjectId(subjectId);
+  async listExamsBySubject(subjectId: string, schoolId: string): Promise<ExamDomainRecord[]> {
+    return (await this.listExams(schoolId)).filter((exam) => exam.subjectId === subjectId);
   }
 
   async updateExam(id: string, dto: UpdateExamDto, schoolId: string, actorUserId: string): Promise<ExamDomainRecord> {
@@ -256,10 +262,13 @@ export class ExamsService {
     return sitting;
   }
 
-  async getSitting(id: string): Promise<SittingDomainRecord> {
+  async getSitting(id: string, schoolId: string): Promise<SittingDomainRecord> {
     const sitting = await this.sittingRepo!.findById(id);
     if (!sitting) {
       throw new NotFoundException('Sitting not found');
+    }
+    if (sitting.schoolId !== schoolId) {
+      throw new ConflictException('Sitting does not belong to this school');
     }
     return sitting;
   }

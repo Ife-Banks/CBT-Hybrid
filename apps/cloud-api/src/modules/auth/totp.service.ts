@@ -59,6 +59,11 @@ export class TotpService {
 
     const recoveryCodes = generateRecoveryCodes(RECOVERY_CODE_COUNT);
     user.totpEnabled = true;
+    if (user.preferences?.security_setup_required === true) {
+      const preferences = { ...user.preferences };
+      delete preferences.security_setup_required;
+      user.preferences = preferences;
+    }
     user.recoveryCodeHashes = recoveryCodes.map((value) => sha256Hex(normaliseRecoveryCode(value)));
     user.updatedAt = this.clock.now();
     await this.users.save(user);

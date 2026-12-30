@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { UsersService } from './users.service';
 import type {
@@ -10,12 +10,15 @@ import type {
 } from './repositories';
 import type {
   StudentRecord,
+  StudentCodeRecord,
   GuardianRecord,
+  GuardianshipRecord,
   InvitationRecord,
   CreateStudentDto,
   CreateGuardianDto,
   CreateInvitationDto,
 } from './domain/types';
+import type { CloudSyncStore } from '../sync/sync.store';
 
 describe('UsersService', () => {
   let service: UsersService;
@@ -38,8 +41,8 @@ describe('UsersService', () => {
     studentCodeRepo = {
       findByStudentId: async () => null,
       findActiveByStudentId: async () => null,
-      create: async () => ({}) as any,
-      revoke: async () => ({}) as any,
+      create: async () => ({}) as StudentCodeRecord,
+      revoke: async () => ({}) as StudentCodeRecord,
       revokeAllForStudent: async () => {},
       findHistoryByStudentId: async () => [],
     } as StudentCodeRepository;
@@ -58,8 +61,8 @@ describe('UsersService', () => {
       find: async () => null,
       findByGuardianId: async () => [],
       findByStudentId: async () => [],
-      create: async () => ({}) as any,
-      update: async () => ({}) as any,
+      create: async () => ({}) as GuardianshipRecord,
+      update: async () => ({}) as GuardianshipRecord,
       delete: async () => {},
     } as GuardianshipRepository;
 
@@ -118,6 +121,28 @@ describe('UsersService', () => {
         expect(result).toEqual(mockStudent);
       });
 
+      it('publishes the saved student to the school-scoped sync log', async () => {
+        const syncStore = { upsertRoster: vi.fn().mockResolvedValue({}) } as unknown as CloudSyncStore;
+        const syncedService = new UsersService(
+          studentRepo,
+          studentCodeRepo,
+          guardianRepo,
+          guardianshipRepo,
+          invitationRepo,
+          syncStore,
+        );
+        studentRepo.findByAdmissionNo = async () => null;
+        studentRepo.create = async () => mockStudent;
+
+        await syncedService.createStudent({ admissionNo: '2024001', firstName: 'John', lastName: 'Doe' }, 'school-1');
+
+        expect(syncStore.upsertRoster).toHaveBeenCalledWith('school-1', expect.objectContaining({
+          id: 'student-1',
+          fullName: 'John Doe',
+          codeStatus: 'revoked',
+        }));
+      });
+
       it('should throw ConflictException if admission number exists', async () => {
         const dto: CreateStudentDto = {
           admissionNo: '2024001',
@@ -137,7 +162,7 @@ describe('UsersService', () => {
       it('should return a student', async () => {
         studentRepo.findById = async () => mockStudent;
 
-        const result = await service.getStudent('student-1');
+        const result = await service.getStudent('student-1', 'school-1');
 
         expect(result).toEqual(mockStudent);
       });
@@ -145,7 +170,7 @@ describe('UsersService', () => {
       it('should throw NotFoundException if student not found', async () => {
         studentRepo.findById = async () => null;
 
-        await expect(service.getStudent('student-1')).rejects.toThrow(
+        await expect(service.getStudent('student-1', 'school-1')).rejects.toThrow(
           NotFoundException,
         );
       });
@@ -166,13 +191,13 @@ describe('UsersService', () => {
         studentRepo.findById = async () => mockStudent;
         studentRepo.delete = async () => {};
 
-        await service.deleteStudent('student-1');
+        await service.deleteStudent('student-1', 'school-1');
       });
 
       it('should throw NotFoundException if student not found', async () => {
         studentRepo.findById = async () => null;
 
-        await expect(service.deleteStudent('student-1')).rejects.toThrow(
+        await expect(service.deleteStudent('student-1', 'school-1')).rejects.toThrow(
           NotFoundException,
         );
       });
@@ -225,7 +250,7 @@ describe('UsersService', () => {
       it('should return a guardian', async () => {
         guardianRepo.findById = async () => mockGuardian;
 
-        const result = await service.getGuardian('guardian-1');
+        const result = await service.getGuardian('guardian-1', 'school-1');
 
         expect(result).toEqual(mockGuardian);
       });
@@ -233,7 +258,7 @@ describe('UsersService', () => {
       it('should throw NotFoundException if guardian not found', async () => {
         guardianRepo.findById = async () => null;
 
-        await expect(service.getGuardian('guardian-1')).rejects.toThrow(
+        await expect(service.getGuardian('guardian-1', 'school-1')).rejects.toThrow(
           NotFoundException,
         );
       });
@@ -278,7 +303,7 @@ describe('UsersService', () => {
         invitationRepo.findById = async () => mockInvitation;
         invitationRepo.markAsUsed = async () => mockInvitation;
 
-        const result = await service.useInvitation('inv-1');
+        const result = await service.useInvitation('inv-1', 'school-1');
 
         expect(result).toEqual(mockInvitation);
       });
@@ -286,7 +311,7 @@ describe('UsersService', () => {
       it('should throw NotFoundException if invitation not found', async () => {
         invitationRepo.findById = async () => null;
 
-        await expect(service.useInvitation('inv-1')).rejects.toThrow(
+        await expect(service.useInvitation('inv-1', 'school-1')).rejects.toThrow(
           NotFoundException,
         );
       });

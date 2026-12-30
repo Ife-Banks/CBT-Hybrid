@@ -19,8 +19,17 @@ export interface InviteExpirySettings {
   guardian: number;
 }
 
+/** Public school identity shown to every user in the school experience. */
+export interface SchoolBranding {
+  school_name: string | null;
+  logo_url: string | null;
+  primary_color: string;
+  secondary_color: string;
+}
+
 /** The `schools.settings` contract from API spec section 11.3. */
 export interface SchoolSettings {
+  branding: SchoolBranding;
   release_policy: ReleasePolicy;
   require_question_approval: boolean;
   notify_on_remark: boolean;
@@ -34,6 +43,7 @@ export interface SchoolSettings {
 
 /** A partial settings update (every key optional). */
 export interface SchoolSettingsPatch {
+  branding?: Partial<SchoolBranding>;
   release_policy?: ReleasePolicy;
   require_question_approval?: boolean;
   notify_on_remark?: boolean;
@@ -46,6 +56,12 @@ export interface SchoolSettingsPatch {
 }
 
 export const DEFAULT_SCHOOL_SETTINGS: SchoolSettings = {
+  branding: {
+    school_name: null,
+    logo_url: null,
+    primary_color: '#2563eb',
+    secondary_color: '#0f172a',
+  },
   release_policy: 'admin_only',
   require_question_approval: false,
   notify_on_remark: true,
@@ -85,6 +101,35 @@ function readEnum<T extends string>(value: unknown, allowed: readonly T[], fallb
   return value as T;
 }
 
+function readNullableString(value: unknown, fallback: string | null, key: string, maxLength: number): string | null {
+  if (value === undefined) return fallback;
+  if (value === null) return null;
+  if (typeof value !== 'string' || value.trim().length === 0 || value.length > maxLength) {
+    throw invalid(key, `must be a non-empty string up to ${maxLength} characters or null`);
+  }
+  return value.trim();
+}
+
+function readColor(value: unknown, fallback: string, key: string): string {
+  if (value === undefined) return fallback;
+  if (typeof value !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(value)) {
+    throw invalid(key, 'must be a six-digit hex color such as #2563eb');
+  }
+  return value.toLowerCase();
+}
+
+function readLogoUrl(value: unknown, fallback: string | null): string | null {
+  const candidate = readNullableString(value, fallback, 'branding.logo_url', 2048);
+  if (candidate === null) return null;
+  try {
+    const url = new URL(candidate);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('protocol');
+    return candidate;
+  } catch {
+    throw invalid('branding.logo_url', 'must be an absolute HTTP(S) URL or null');
+  }
+}
+
 function invalid(key: string, message: string): BadRequestException {
   return new BadRequestException({
     code: 'INVALID_SETTINGS',
@@ -103,8 +148,15 @@ export function normalizeSchoolSettings(raw: unknown): SchoolSettings {
   const paid = asRecord(value.paid_channels_enabled);
   const retention = asRecord(value.retention);
   const expiry = asRecord(value.invite_expiry_days);
+  const branding = asRecord(value.branding);
 
   return {
+    branding: {
+      school_name: readNullableString(branding.school_name, null, 'branding.school_name', 120),
+      logo_url: readLogoUrl(branding.logo_url, null),
+      primary_color: readColor(branding.primary_color, DEFAULT_SCHOOL_SETTINGS.branding.primary_color, 'branding.primary_color'),
+      secondary_color: readColor(branding.secondary_color, DEFAULT_SCHOOL_SETTINGS.branding.secondary_color, 'branding.secondary_color'),
+    },
     release_policy: readEnum(value.release_policy, ['admin_only', 'class_teacher'], 'admin_only', 'release_policy'),
     require_question_approval: readBoolean(
       value.require_question_approval,

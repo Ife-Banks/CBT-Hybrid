@@ -55,6 +55,7 @@ export const SUBJECTS = [
   'Device',
   'AuditLog',
   'Setting',
+  'SchoolBranding',
   'Dashboard',
   'Export',
 ] as const;
@@ -140,10 +141,12 @@ export const ROLE_ABILITIES: Record<Role, RoleAbilityRule[]> = {
     { action: ['read', 'create', 'update', 'delete', 'import'], subject: 'Question' },
     { action: ['read', 'create', 'update', 'delete', 'publish'], subject: 'Exam' },
     { action: ['read', 'create', 'update', 'delete', 'execute'], subject: 'Sitting' },
+    { action: 'update', subject: 'Result' },
     // Class teachers may release results where the release policy allows it;
     // the repository enforces the policy.
     { action: 'release', subject: 'Result' },
     { action: 'read', subject: 'Dashboard' },
+    { action: 'read', subject: 'SchoolBranding' },
   ],
   parent: [
     { action: 'read', subject: ['Guardian', 'Student', 'Result', 'Report'] },

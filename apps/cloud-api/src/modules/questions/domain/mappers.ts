@@ -47,6 +47,7 @@ export function mapQuestionFromDb(row: Question): QuestionDomainRecord {
     fillAnswers: row.fillAnswers as Record<string, unknown> ?? undefined,
     matchingPairs: row.matchingPairs as Array<{ left: string; right: string }> ?? undefined,
     correctOrder: row.correctOrder as string[] ?? undefined,
+    options: [],
     status: row.status,
     supersedesId: row.supersedesId ?? undefined,
     version: row.version,

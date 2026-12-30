@@ -1,6 +1,7 @@
 import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import type { GuardianInfo, NotificationChannel, NotificationRecord } from '../results/domain/types';
 import type { NotificationPreferences } from '../results/domain/types';
+import { EmailNotificationTransport } from './email-notification-transport';
 import { SettingsService } from '../settings/settings.service';
 import { DEFAULT_SCHOOL_SETTINGS, type SchoolSettings } from '../settings/settings.types';
 import {
@@ -19,15 +20,15 @@ export interface NotificationUsage {
 
 /**
  * Notification queue (API spec 11.2). Templates never contain a score; the
- * release flow only tells a guardian "results are available". Actual delivery
- * is simulated here (queued -> sent) since the transport lands in the
- * production phase.
+ * release flow only tells a guardian "results are available". Delivery is not
+ * marked successful until a real transport is configured and reports success.
  */
 @Injectable()
 export class NotificationsService {
   constructor(
     @Inject(NOTIFICATION_REPOSITORY) private readonly repository: NotificationRepository,
     @Optional() private readonly settings?: SettingsService,
+    @Optional() private readonly emailTransport?: EmailNotificationTransport,
   ) {}
 
   async enqueue(input: CreateNotificationInput): Promise<NotificationRecord> {
@@ -43,10 +44,11 @@ export class NotificationsService {
     prefs?: NotificationPreferences;
   }): Promise<NotificationRecord> {
     const resolved = await this.resolveChannel(params.schoolId, params.guardian, params.prefs);
-    return this.repository.create({
+    const notification = await this.repository.create({
       schoolId: params.schoolId,
       guardianId: params.guardian.id,
       userId: params.guardian.userId,
+      recipientEmail: params.guardian.email,
       studentId: params.studentId,
       resultId: params.resultId ?? null,
       channel: resolved.channel,
@@ -56,6 +58,8 @@ export class NotificationsService {
         ...(resolved.downgradedFrom ? { downgraded_from: resolved.downgradedFrom } : {}),
       },
     });
+    await this.deliverIfPossible(notification);
+    return (await this.repository.findById(notification.id)) ?? notification;
   }
 
   /** Queue a "a released score changed" notification for one guardian (BR-15). */
@@ -67,10 +71,11 @@ export class NotificationsService {
     prefs?: NotificationPreferences;
   }): Promise<NotificationRecord> {
     const resolved = await this.resolveChannel(params.schoolId, params.guardian, params.prefs);
-    return this.repository.create({
+    const notification = await this.repository.create({
       schoolId: params.schoolId,
       guardianId: params.guardian.id,
       userId: params.guardian.userId,
+      recipientEmail: params.guardian.email,
       studentId: params.studentId,
       resultId: params.resultId,
       channel: resolved.channel,
@@ -81,6 +86,8 @@ export class NotificationsService {
         ...(resolved.downgradedFrom ? { downgraded_from: resolved.downgradedFrom } : {}),
       },
     });
+    await this.deliverIfPossible(notification);
+    return (await this.repository.findById(notification.id)) ?? notification;
   }
 
   async listLog(schoolId: string, filter: Partial<NotificationFilter> = {}): Promise<NotificationRecord[]> {
@@ -92,7 +99,9 @@ export class NotificationsService {
     if (!existing || existing.schoolId !== schoolId) {
       throw new NotFoundException({ code: 'NOTIFICATION_NOT_FOUND', message: 'Notification not found' });
     }
-    return this.repository.update(id, { status: 'queued', error: null });
+    const retried = await this.repository.update(id, { status: 'queued', error: null });
+    await this.deliverIfPossible(retried);
+    return (await this.repository.findById(id)) ?? retried;
   }
 
   async usage(schoolId: string, cap?: number, now = new Date()): Promise<NotificationUsage> {
@@ -131,13 +140,54 @@ export class NotificationsService {
     return this.repository.update(id, { readAt: at });
   }
 
-  /** Simulated delivery sweep: every queued message becomes sent. */
+  /** Deliver email messages queued before SMTP was configured. */
   async dispatchQueued(schoolId: string): Promise<number> {
     const queued = await this.repository.list({ schoolId, status: 'queued' });
+    let sent = 0;
     for (const notification of queued) {
-      await this.repository.update(notification.id, { status: 'sent', sentAt: new Date() });
+      if (await this.deliverIfPossible(notification)) sent += 1;
     }
-    return queued.length;
+    return sent;
+  }
+
+  private async deliverIfPossible(notification: NotificationRecord): Promise<boolean> {
+    // In-app delivery is the durable notification row itself.
+    if (notification.channel === 'in_app') {
+      await this.repository.update(notification.id, {
+        status: 'sent',
+        attempts: notification.attempts + 1,
+        error: null,
+        sentAt: new Date(),
+      });
+      return true;
+    }
+    if (notification.channel !== 'email' || !this.emailTransport?.configured) return false;
+    const recipient = await this.repository.resolveRecipientEmail(notification);
+    if (!recipient) {
+      await this.repository.update(notification.id, {
+        status: 'failed',
+        attempts: notification.attempts + 1,
+        error: 'No email address is available for this notification',
+      });
+      return false;
+    }
+    try {
+      await this.emailTransport.send(notification, recipient);
+      await this.repository.update(notification.id, {
+        status: 'sent',
+        attempts: notification.attempts + 1,
+        error: null,
+        sentAt: new Date(),
+      });
+      return true;
+    } catch {
+      await this.repository.update(notification.id, {
+        status: 'failed',
+        attempts: notification.attempts + 1,
+        error: 'Email delivery failed; check SMTP configuration and retry',
+      });
+      return false;
+    }
   }
 
   private async schoolSettings(schoolId: string): Promise<SchoolSettings> {

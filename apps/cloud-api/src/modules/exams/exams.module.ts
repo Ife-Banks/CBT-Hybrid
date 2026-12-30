@@ -15,13 +15,15 @@ import { ExamsController } from './exams.controller';
 import { PacksController } from './packs.controller';
 import { DatabaseModule } from '../../shared/database/database.module';
 import { AuthModule } from '../auth/auth.module';
+import { SyncStorageModule } from '../sync/sync-storage.module';
+import { DrizzleQuestionRepository } from '../questions/repositories/drizzle-question.repository';
 
 const databaseUrl = process.env.DATABASE_URL;
 
 @Module({
   // AuthModule supplies the exported AuditService and the guards' dependencies
   // (SessionService, USER_REPOSITORY, AbilityFactory) used by the controllers.
-  imports: databaseUrl ? [DatabaseModule, AuthModule] : [],
+  imports: databaseUrl ? [DatabaseModule, AuthModule, SyncStorageModule] : [],
   controllers: databaseUrl ? [ExamsController, PacksController] : [],
   providers: databaseUrl
     ? [
@@ -30,6 +32,7 @@ const databaseUrl = process.env.DATABASE_URL;
         DrizzleSittingRepository,
         DrizzleExamPackRepository,
         DrizzlePackSourceRepository,
+        DrizzleQuestionRepository,
         { provide: PackStore, useClass: LocalPackStore },
         ExamsService,
         ExamBuilderService,

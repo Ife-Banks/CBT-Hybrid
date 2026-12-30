@@ -1,5 +1,5 @@
-import { randomBytes } from 'node:crypto';
-import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { createHash, createPublicKey, randomBytes, randomUUID, verify } from 'node:crypto';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { AuthContext } from '../auth/domain/types';
 import { AuditService } from '../auth/audit/audit.service';
 import { PasswordService } from '../auth/password.service';
@@ -20,9 +20,11 @@ import {
   type PlatformSchoolRepository,
 } from './repositories';
 import type {
+  ClaimSchoolEndpointDto,
   CreateSchoolDto,
   InviteAdminDto,
   PublishReleaseDto,
+  RegisterSchoolEndpointDto,
   UpdateSchoolDto,
 } from './platform.dto';
 
@@ -56,6 +58,12 @@ export interface AdminInvitationView {
   email: string;
   expires_at: string;
   token: string;
+}
+
+export interface DataPlaneChallengeView {
+  token: string;
+  expires_at: string;
+  callback_path: '/api/v1/platform/data-plane/claim';
 }
 
 /**
@@ -97,6 +105,7 @@ export class PlatformService {
       state: dto.state,
       contactEmail: dto.contact_email,
       timezone: dto.timezone,
+      hostingMode: dto.hosting_mode,
       plan: dto.plan,
       studentCap: dto.student_cap,
       licenceExpiresOn: dto.licence_expires_on,
@@ -111,7 +120,7 @@ export class PlatformService {
       schoolId: created.id,
       targetType: 'School',
       targetId: created.id,
-      detail: { code: created.code, name: created.name },
+      detail: { code: created.code, name: created.name, hosting_mode: dto.hosting_mode },
     });
     return this.schoolView(created);
   }
@@ -119,6 +128,25 @@ export class PlatformService {
   /** `GET /platform/schools/:id`. */
   async getSchool(id: string): Promise<SchoolView> {
     return this.schoolView(await this.requireSchool(id));
+  }
+
+  /** Public, minimal routing metadata for a school-code login screen. */
+  async resolveSchoolDataPlane(code: string) {
+    const school = await this.schools.findByCode(code);
+    if (!school) throw new NotFoundException({ code: 'NOT_FOUND', detail: 'School not found' });
+    const setupStatus = school.hostingSetupStatus ?? hostingStatusFromSettings(school.settings);
+    const endpoint = setupStatus === 'ready' && school.status === 'active'
+      ? school.dataPlaneEndpoint ?? stringSetting(school.settings.data_plane_endpoint)
+      : null;
+    const available = school.status === 'active' &&
+      (setupStatus === 'legacy_shared' || (setupStatus === 'ready' && endpoint !== null));
+    return {
+      school_code: school.code,
+      hosting_mode: school.hostingMode ?? 'legacy_shared',
+      hosting_setup_status: setupStatus,
+      available,
+      data_plane_endpoint: endpoint,
+    } as const;
   }
 
   /**
@@ -181,6 +209,139 @@ export class PlatformService {
     return this.schoolView(updated);
   }
 
+  /** Register a data-plane API origin; it is not a DB URL and is not trusted for routing until claimed. */
+  async registerSchoolEndpoint(
+    schoolId: string,
+    input: RegisterSchoolEndpointDto,
+    auth: AuthContext,
+  ): Promise<SchoolView> {
+    const existing = await this.requireSchool(schoolId);
+    if (existing.hostingMode !== 'school_managed' && existing.hostingMode !== 'vendor_hosted_isolated') {
+      throw new ConflictException({
+        code: 'CONFLICT',
+        detail: 'A data-plane endpoint can only be registered for a configured hosting agreement',
+      });
+    }
+
+    const updated = await this.schools.update(schoolId, {
+      settings: {
+        ...existing.settings,
+        data_plane_endpoint: input.endpoint,
+        hosting_setup_status: 'endpoint_verification_required',
+        data_plane_claim_token_hash: null,
+        data_plane_claim_expires_at: null,
+        data_plane_protocol_version: null,
+        data_plane_public_key: null,
+        data_plane_verified_at: null,
+      },
+    });
+    this.audit.record({
+      action: 'school.data_plane_endpoint_registered',
+      outcome: 'success',
+      actorUserId: auth.user.id,
+      actorRole: auth.user.role,
+      schoolId,
+      targetType: 'School',
+      targetId: schoolId,
+      detail: {
+        hostname: new URL(input.endpoint).hostname,
+        status: 'endpoint_verification_required',
+      },
+    });
+    return this.schoolView(updated);
+  }
+
+  /** Issue a one-time 15-minute token for the configured data plane to claim its endpoint. */
+  async issueSchoolEndpointChallenge(
+    schoolId: string,
+    auth: AuthContext,
+    now = new Date(),
+  ): Promise<DataPlaneChallengeView> {
+    const existing = await this.requireSchool(schoolId);
+    const endpoint = existing.dataPlaneEndpoint ?? stringSetting(existing.settings.data_plane_endpoint);
+    if ((existing.hostingMode !== 'school_managed' && existing.hostingMode !== 'vendor_hosted_isolated') || !endpoint) {
+      throw new ConflictException({
+        code: 'CONFLICT',
+        detail: 'Register a data-plane HTTPS API address before issuing a verification token',
+      });
+    }
+
+    const secret = randomBytes(32).toString('base64url');
+    const token = `${schoolId}.${secret}`;
+    const expiresAt = new Date(now.getTime() + 15 * 60 * 1000);
+    await this.schools.update(schoolId, {
+      settings: {
+        ...existing.settings,
+        hosting_setup_status: 'challenge_issued',
+        data_plane_claim_token_hash: hashChallenge(secret),
+        data_plane_claim_expires_at: expiresAt.toISOString(),
+      },
+    });
+    this.audit.record({
+      action: 'school.data_plane_challenge_issued',
+      outcome: 'success',
+      actorUserId: auth.user.id,
+      actorRole: auth.user.role,
+      schoolId,
+      targetType: 'School',
+      targetId: schoolId,
+      detail: { hostname: new URL(endpoint).hostname, expires_at: expiresAt.toISOString() },
+    });
+    return {
+      token,
+      expires_at: expiresAt.toISOString(),
+      callback_path: '/api/v1/platform/data-plane/claim',
+    };
+  }
+
+  /** Public, one-use callback; the token is bound to the registered endpoint and protocol. */
+  async claimSchoolEndpoint(dto: ClaimSchoolEndpointDto, now = new Date()) {
+    const [schoolId, secret] = dto.token.split('.', 2);
+    if (!schoolId || !secret || dto.protocol_version !== 1) {
+      throw new BadRequestException({ code: 'DATA_PLANE_CLAIM_INVALID', detail: 'Endpoint verification failed' });
+    }
+    const publicKey = createPublicKey({
+      key: Buffer.concat([
+        Buffer.from('302a300506032b6570032100', 'hex'),
+        Buffer.from(dto.public_key, 'base64url'),
+      ]),
+      format: 'der',
+      type: 'spki',
+    });
+    const signedMessage = `${dto.token}\n${dto.endpoint}\n${dto.protocol_version}`;
+    if (
+      !verify(
+        null,
+        Buffer.from(signedMessage, 'utf8'),
+        publicKey,
+        Buffer.from(dto.signature, 'base64url'),
+      )
+    ) {
+      throw new BadRequestException({ code: 'DATA_PLANE_CLAIM_INVALID', detail: 'Endpoint verification failed' });
+    }
+    const claimed = await this.schools.claimDataPlaneEndpoint(
+      schoolId,
+      hashChallenge(secret),
+      dto.endpoint,
+      dto.protocol_version,
+      dto.public_key,
+      now,
+    );
+    if (!claimed) {
+      throw new BadRequestException({ code: 'DATA_PLANE_CLAIM_INVALID', detail: 'Endpoint verification failed' });
+    }
+    this.audit.record({
+      action: 'school.data_plane_endpoint_verified',
+      outcome: 'success',
+      actorRole: 'school_data_plane',
+      schoolId,
+      targetType: 'School',
+      targetId: schoolId,
+      detail: { protocol_version: dto.protocol_version, hostname: new URL(dto.endpoint).hostname },
+    });
+    return { status: 'verified', protocol_version: dto.protocol_version } as const;
+  }
+
   /** `POST /platform/schools/:id/admins` (US-1.2): invite the first School Admin. */
   async inviteAdmin(
     schoolId: string,
@@ -196,9 +357,14 @@ export class PlatformService {
       });
     }
 
-    const token = randomBytes(32).toString('base64url');
+    const invitationId = randomUUID();
+    const secret = randomBytes(32).toString('base64url');
+    // The id lets the claim route locate one Argon2-hashed token without
+    // scanning every pending invitation. The secret is disclosed only once.
+    const token = `${invitationId}.${secret}`;
     const expiresAt = new Date(now.getTime() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000);
     const created = await this.invites.create({
+      invitationId,
       schoolId,
       fullName: dto.full_name,
       email: dto.email,
@@ -302,6 +468,13 @@ export class PlatformService {
       name: row.name,
       status: row.status,
       timezone: row.timezone,
+      hosting_mode: row.hostingMode ?? 'legacy_shared',
+      hosting_setup_status:
+        (row.settings.hosting_setup_status as SchoolView['hosting_setup_status'] | undefined) ??
+        row.hostingSetupStatus ??
+        'legacy_shared',
+      data_plane_endpoint:
+        row.dataPlaneEndpoint ?? stringSetting(row.settings.data_plane_endpoint),
       state: stringSetting(row.settings.state),
       contact_email: stringSetting(row.settings.contact_email),
       plan: stringSetting(row.settings.plan),
@@ -324,6 +497,21 @@ export class PlatformService {
 
 function stringSetting(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+function hashChallenge(secret: string): string {
+  return createHash('sha256').update(secret, 'utf8').digest('hex');
+}
+
+function hostingStatusFromSettings(settings: Record<string, unknown>) {
+  const value = settings.hosting_setup_status;
+  return value === 'provisioning_required' ||
+    value === 'awaiting_school_endpoint' ||
+    value === 'endpoint_verification_required' ||
+    value === 'challenge_issued' ||
+    value === 'ready'
+    ? value
+    : 'legacy_shared';
 }
 
 function toDeviceView(

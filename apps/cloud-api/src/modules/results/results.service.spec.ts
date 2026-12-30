@@ -55,6 +55,7 @@ function seedDirectory(directory: InMemoryDirectoryRepository): void {
     },
   ]);
   directory.seedClass({ id: 'class-1', schoolId: SCHOOL, name: 'JSS 2 Gold', section: 'secondary' });
+  directory.seedTeacherAssignment(SCHOOL, 'class-1', 'subject-1', 'teacher-1');
   directory.seedSitting({
     id: 'sitting-1',
     schoolId: SCHOOL,
@@ -296,6 +297,17 @@ describe('ResultsService', () => {
     expect(detail.grade).toBe('A');
     expect(detail.revision).toBe(2);
     expect(detail.answers.find((answer) => answer.questionId === 'q3')?.marks).toBe(5);
+  });
+
+  it('limits teacher marking to assigned class and subject results', async () => {
+    const result = await service.processSubmission(submissionInput());
+    await expect(service.assertTeacherAssignedToResult(SCHOOL, 'teacher-1', result.id)).resolves.toBeUndefined();
+    await expect(service.assertTeacherAssignedToResult(SCHOOL, 'teacher-2', result.id)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.assertTeacherAssignedToResult('school-2', 'teacher-1', result.id)).rejects.toBeInstanceOf(NotFoundException);
+    expect((await service.list(SCHOOL, {}, { limit: 10 }, { teacherId: 'teacher-1' })).data).toHaveLength(1);
+    expect((await service.list(SCHOOL, {}, { limit: 10 }, { teacherId: 'teacher-2' })).data).toHaveLength(0);
+    await expect(service.reviewResults(SCHOOL, 'teacher-2', { resultIds: [result.id] }, 'teacher-2'))
+      .resolves.toEqual({ reviewed: 0, skipped: 1 });
   });
 
   it('rejects marks outside the question range', async () => {

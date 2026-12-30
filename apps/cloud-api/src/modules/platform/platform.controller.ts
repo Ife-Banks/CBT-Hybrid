@@ -19,6 +19,7 @@ import {
   createSchoolSchema,
   inviteAdminSchema,
   publishReleaseSchema,
+  registerSchoolEndpointSchema,
   updateSchoolSchema,
 } from './platform.dto';
 import { PlatformService } from './platform.service';
@@ -64,6 +65,29 @@ export class PlatformController {
     @Body() body: unknown,
   ) {
     return this.platform.updateSchool(id, updateSchoolSchema.parse(body), auth);
+  }
+
+  /** Register a school-managed API origin; routing stays disabled pending verification. */
+  @Post('schools/:id/data-plane/endpoint')
+  @HttpCode(HttpStatus.OK)
+  @CheckAbilities({ action: 'manage', subject: 'School' })
+  async registerSchoolEndpoint(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.platform.registerSchoolEndpoint(id, registerSchoolEndpointSchema.parse(body), auth);
+  }
+
+  /** Issue a one-time token for the school API to claim the registered origin. */
+  @Post('schools/:id/data-plane/challenge')
+  @HttpCode(HttpStatus.OK)
+  @CheckAbilities({ action: 'manage', subject: 'School' })
+  async issueSchoolEndpointChallenge(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id') id: string,
+  ) {
+    return this.platform.issueSchoolEndpointChallenge(id, auth);
   }
 
   /** POST /platform/schools/:id/admins - invite the first School Admin. */

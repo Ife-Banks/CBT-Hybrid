@@ -70,7 +70,7 @@ export class AuthService {
 
   async login(input: LoginRequest, context: RequestContext): Promise<LoginResult> {
     const now = this.clock.now();
-    const user = await this.users.findByIdentifier(input.identifier);
+    const user = await this.users.findByIdentifier(input.identifier, context.tenantSlug);
 
     if (!user || user.status !== 'active') {
       // Equalise timing with the known-account path.
@@ -229,7 +229,7 @@ export class AuthService {
     context: RequestContext,
   ): Promise<PasswordForgotResponse> {
     const now = this.clock.now();
-    const user = await this.users.findByIdentifier(input.identifier);
+    const user = await this.users.findByIdentifier(input.identifier, context.tenantSlug);
     const contact = user ? (user.email ?? user.phone) : null;
 
     if (!user || user.status !== 'active' || !contact) {

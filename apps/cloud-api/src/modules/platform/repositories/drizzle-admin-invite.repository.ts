@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, gt } from 'drizzle-orm';
 import { invitations, users } from '@cbt/shared-types';
 import { DrizzleService, type DrizzleDB } from '../../../shared/database/drizzle.service';
 import type {
@@ -48,6 +48,7 @@ export class DrizzleAdminInviteRepository implements AdminInviteRepository {
       const [invitation] = await tx
         .insert(invitations)
         .values({
+          id: input.invitationId,
           schoolId: input.schoolId,
           kind: 'staff',
           userId: user.id,
@@ -67,6 +68,58 @@ export class DrizzleAdminInviteRepository implements AdminInviteRepository {
         email: input.email,
         expiresAt: invitation.expiresAt,
       };
+    });
+  }
+
+  async findPending(invitationId: string) {
+    const [row] = await this.db
+      .select({ invitation: invitations, user: users })
+      .from(invitations)
+      .innerJoin(users, eq(invitations.userId, users.id))
+      .where(and(eq(invitations.id, invitationId), eq(invitations.kind, 'staff')))
+      .limit(1);
+    if (!row || !row.invitation.userId) return null;
+    return {
+      id: row.invitation.id,
+      userId: row.invitation.userId,
+      schoolId: row.invitation.schoolId,
+      email: row.user.email ?? '',
+      fullName: row.user.fullName,
+      tokenHash: row.invitation.tokenHash,
+      status: row.invitation.status,
+      expiresAt: row.invitation.expiresAt,
+    };
+  }
+
+  async claim(invitationId: string, userId: string, passwordHash: string, claimedAt: Date): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const claimed = await tx
+        .update(invitations)
+        .set({ status: 'used', usedAt: claimedAt })
+        .where(and(
+          eq(invitations.id, invitationId),
+          eq(invitations.userId, userId),
+          eq(invitations.kind, 'staff'),
+          eq(invitations.status, 'pending'),
+          gt(invitations.expiresAt, claimedAt),
+        ))
+        .returning({ id: invitations.id });
+      if (!claimed[0]) return false;
+
+      const activated = await tx
+        .update(users)
+        .set({
+          passwordHash,
+          status: 'active',
+          mustChangePassword: false,
+          preferences: { security_setup_required: true },
+          passwordChangedAt: claimedAt,
+          updatedAt: claimedAt,
+        })
+        .where(and(eq(users.id, userId), eq(users.role, 'school_admin'), eq(users.status, 'invited')))
+        .returning({ id: users.id });
+      if (!activated[0]) throw new Error('The invited School Admin account is no longer claimable');
+      return true;
     });
   }
 }

@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, Inject, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_KEY } from '../../../common/decorators/public.decorator';
 import { AuthRequest } from '../http/request';
@@ -60,6 +60,18 @@ export class AuthGuard implements CanActivate {
     await this.sessions.touch(session);
 
     request.auth = { user, session };
+    const firstAdminSetupRequired = user.preferences?.security_setup_required === true;
+    const platformOwnerSetupRequired = user.role === 'platform_owner' && !user.totpEnabled;
+    if ((firstAdminSetupRequired || platformOwnerSetupRequired) && !isTotpSetupRoute(request.url)) {
+      throw new ForbiddenException({
+        code: 'TOTP_SETUP_REQUIRED',
+        detail: 'Set up an authenticator app before using the portal.',
+      });
+    }
     return true;
   }
+}
+
+function isTotpSetupRoute(path: string): boolean {
+  return /\/auth\/(?:me|logout|2fa\/setup|2fa\/enable)\/?(?:\?|$)/.test(path);
 }

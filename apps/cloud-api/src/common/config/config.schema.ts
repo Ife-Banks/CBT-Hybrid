@@ -36,6 +36,8 @@ export const EnvSchema = z
     /** Canonical public base URL. */
     PUBLIC_URL: z.string().url().default('http://localhost:3000'),
     CLOUD_API_PUBLIC_URL: optionalUrl,
+    /** Root domain used to derive tenant slugs from incoming hosts. */
+    APP_BASE_DOMAIN: z.string().min(1).default('cbt.app'),
 
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
@@ -45,6 +47,9 @@ export const EnvSchema = z
     DATABASE_URL: z.string().optional(),
     DATABASE_URL_PLATFORM: z.string().optional(),
     REDIS_URL: z.string().optional(),
+    /** Optional SMTP transport for email notifications. */
+    SMTP_URL: optionalUrl,
+    MAIL_FROM: z.string().email().default('no-reply@cbt.local'),
 
     // Sessions and sign-in (Phase 2; API spec sections 3 and 20)
     /** Signs the CSRF token. Required in production; a dev placeholder otherwise. */
@@ -118,6 +123,16 @@ export const EnvSchema = z
         code: 'custom',
         path: ['SESSION_SECRET'],
         message: 'SESSION_SECRET is required in production',
+      });
+    }
+    // Most product modules are mounted conditionally from DATABASE_URL at
+    // process startup. Refuse to boot a production API without it so a healthy
+    // process can never silently omit school, exam, platform and device routes.
+    if (env.NODE_ENV === 'production' && !env.DATABASE_URL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DATABASE_URL'],
+        message: 'DATABASE_URL is required in production',
       });
     }
   });

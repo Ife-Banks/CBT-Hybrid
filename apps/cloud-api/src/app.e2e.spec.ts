@@ -45,7 +45,9 @@ describe('cloud-api foundation (e2e)', () => {
   it('GET /health returns the expected envelope', async () => {
     const res = await request(app.getHttpServer()).get('/health').expect(200);
 
-    expect(res.body.status).toBe('ok');
+    // Test boots without external dependencies, so the process is live but its
+    // readiness is degraded rather than falsely healthy.
+    expect(res.body.status).toBe('degraded');
     expect(res.body.service).toBe('cloud-api');
     expect(typeof res.body.version).toBe('string');
     expect(typeof res.body.uptime).toBe('string');

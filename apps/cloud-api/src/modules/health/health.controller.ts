@@ -36,9 +36,12 @@ export class HealthController {
       memory: this.memory(),
     };
 
-    const status = Object.values(services).some((service) => service.status === 'error')
+    const statuses = Object.values(services).map((service) => service.status);
+    const status = statuses.includes('error')
       ? 'error'
-      : 'ok';
+      : statuses.includes('degraded')
+        ? 'degraded'
+        : 'ok';
 
     return {
       status,

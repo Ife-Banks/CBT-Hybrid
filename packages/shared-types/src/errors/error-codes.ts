@@ -20,6 +20,7 @@ export const ERROR_CATALOGUE = {
   INVALID_CREDENTIALS: { status: 401, title: 'Invalid credentials' },
   TOTP_REQUIRED: { status: 401, title: 'Authenticator code required' },
   TOTP_INVALID: { status: 401, title: 'Invalid authenticator code' },
+  TOTP_SETUP_REQUIRED: { status: 403, title: 'Authenticator setup required' },
   CLOCK_SKEW: { status: 401, title: 'Clock skew too large' },
   SIGNATURE_INVALID: { status: 401, title: 'Invalid signature' },
   FORBIDDEN: { status: 403, title: 'Forbidden' },
@@ -34,6 +35,7 @@ export const ERROR_CATALOGUE = {
   INVITE_EXPIRED: { status: 410, title: 'Invitation expired' },
   INVITE_USED: { status: 410, title: 'Invitation already used' },
   INVITE_REVOKED: { status: 410, title: 'Invitation revoked' },
+  INVITATION_UNAVAILABLE: { status: 410, title: 'Invitation unavailable' },
 
   // Device activation (API spec 13.3)
   ACTIVATION_CODE_INVALID: { status: 404, title: 'Activation code invalid' },

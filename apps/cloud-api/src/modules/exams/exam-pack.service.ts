@@ -23,6 +23,7 @@ import type {
   PackSourceQuestion,
 } from './domain/types';
 import { AuditService } from '../auth/audit/audit.service';
+import { CloudSyncStore } from '../sync/sync.store';
 
 /** Injection token for the pack signing/verification configuration. */
 export const EXAM_PACK_CONFIG = Symbol('EXAM_PACK_CONFIG');
@@ -93,6 +94,7 @@ export class ExamPackService {
     @Optional() @Inject(PackStore) private readonly packStore?: PackStore,
     @Optional() private readonly auditService?: AuditService,
     @Optional() @Inject(EXAM_PACK_CONFIG) private readonly config?: ExamPackConfig,
+    @Optional() @Inject(CloudSyncStore) private readonly syncStore?: CloudSyncStore,
   ) {}
 
   /** Build, sign and persist the next pack version for an exam. */
@@ -174,6 +176,11 @@ export class ExamPackService {
       signature: built.signature.signature,
     };
     const record = await this.examPackRepo!.create(dto);
+    await this.syncStore?.upsertPack(schoolId, {
+      pack_id: record.id,
+      pack_key: Buffer.from(packKey).toString('base64'),
+      pack_bytes: Buffer.from(built.bytes).toString('base64'),
+    });
 
     await this.auditService!.record({
       action: 'exam.pack_built',
@@ -195,11 +202,13 @@ export class ExamPackService {
   }
 
   /** Pack metadata by id. */
-  async getPack(packId: string): Promise<ExamPackDomainRecord> {
+  async getPack(packId: string, schoolId: string): Promise<ExamPackDomainRecord> {
     const pack = await this.examPackRepo!.findById(packId);
     if (!pack) {
       throw new NotFoundException('Pack not found');
     }
+    const exam = await this.examRepo!.findById(pack.examId);
+    if (!exam || exam.schoolId !== schoolId) throw new NotFoundException('Pack not found');
     return pack;
   }
 
@@ -216,8 +225,8 @@ export class ExamPackService {
   }
 
   /** A pack's metadata and bytes, for the download endpoint. */
-  async downloadPack(packId: string): Promise<{ pack: ExamPackDomainRecord; bytes: Uint8Array }> {
-    const pack = await this.getPack(packId);
+  async downloadPack(packId: string, schoolId: string): Promise<{ pack: ExamPackDomainRecord; bytes: Uint8Array }> {
+    const pack = await this.getPack(packId, schoolId);
     const bytes = await this.packStore!.read(pack.storageKey);
     if (!bytes) {
       throw new NotFoundException('Pack file not found');
@@ -232,7 +241,7 @@ export class ExamPackService {
       if (!input.packId) {
         throw new ConflictException('A pack id or pack bytes are required');
       }
-      const pack = await this.getPack(input.packId);
+      const pack = await this.getPack(input.packId, input.schoolId);
       bytes = (await this.packStore!.read(pack.storageKey)) ?? undefined;
       if (!bytes) {
         throw new NotFoundException('Pack file not found');

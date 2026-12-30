@@ -78,6 +78,8 @@ export interface RequestContext {
   ip: string;
   userAgent: string;
   requestId: string;
+  /** School slug extracted from a trusted application host, when present. */
+  tenantSlug?: string;
 }
 
 /** The authenticated principal attached to a request. */

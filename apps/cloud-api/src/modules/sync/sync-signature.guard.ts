@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, Inject, Injectable } from '@nestjs/common';
+import { CanActivate, ExecutionContext, Inject, Injectable, Optional } from '@nestjs/common';
 import { SYNC_HEADERS } from '@cbt/shared-types';
 import type { HttpRequest } from '../../common/http/http-types';
 import type { SchoolServerRecord } from './domain/types';
@@ -26,13 +26,16 @@ function header(request: HttpRequest, name: string): string | undefined {
 @Injectable()
 export class SyncSignatureGuard implements CanActivate {
   constructor(
-    @Inject(DEVICE_REPOSITORY) private readonly devices: DeviceRepository,
-    private readonly signatures: SyncSignatureService,
+    @Optional() @Inject(DEVICE_REPOSITORY) private readonly devices?: DeviceRepository,
+    @Optional() private readonly signatures?: SyncSignatureService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const http = context.switchToHttp();
     const request = http.getRequest<SignedHttpRequest>();
+
+    // Sync is fail-closed when the database-backed device registry is absent.
+    if (!this.devices || !this.signatures) throw signatureInvalid('Sync authentication is unavailable');
 
     const keyId = header(request, SYNC_HEADERS.keyId);
     if (!keyId) throw signatureInvalid('Missing X-Key-Id');

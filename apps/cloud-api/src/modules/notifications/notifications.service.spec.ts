@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotFoundException } from '@nestjs/common';
 import { NotificationsService, chooseChannel } from './notifications.service';
 import { InMemoryNotificationRepository } from './repositories/notification.repository';
@@ -73,7 +73,7 @@ describe('NotificationsService', () => {
     const failed = await service.listLog(SCHOOL, { status: 'failed' });
     expect(failed).toHaveLength(1);
     const retried = await service.retry(SCHOOL, created.id);
-    expect(retried.status).toBe('queued');
+    expect(retried.status).toBe('sent');
 
     const read = await service.markRead(created.id);
     expect(read.readAt).toBeInstanceOf(Date);
@@ -98,12 +98,52 @@ describe('NotificationsService', () => {
     expect(usage.cap).toBeGreaterThan(0);
   });
 
-  it('sweeps queued messages to sent', async () => {
+  it('marks durable in-app messages delivered without requiring an external provider', async () => {
     await service.enqueue({ schoolId: SCHOOL, channel: 'in_app', template: 'x', payload: {} });
     const sent = await service.dispatchQueued(SCHOOL);
     expect(sent).toBe(1);
     const queued = await service.listLog(SCHOOL, { status: 'queued' });
     expect(queued).toHaveLength(0);
+  });
+
+  it('sends a score-free email when SMTP is configured', async () => {
+    const send = vi.fn().mockResolvedValue(undefined);
+    const transport = { configured: true, send };
+    const withEmail = new NotificationsService(repository, undefined, transport as never);
+    const record = await withEmail.queueResultsReleased({
+      schoolId: SCHOOL,
+      guardian: {
+        id: 'g-email',
+        schoolId: SCHOOL,
+        userId: null,
+        fullName: 'Parent',
+        email: 'parent@example.com',
+        phoneE164: null,
+      },
+      studentId: 'student-1',
+      resultId: 'result-1',
+    });
+
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ template: 'results_released' }), 'parent@example.com');
+    expect(record.status).toBe('sent');
+    expect(record.sentAt).toBeInstanceOf(Date);
+    expect(JSON.stringify(send.mock.calls[0])).not.toMatch(/score|percent/);
+  });
+
+  it('records SMTP failure and allows the existing retry flow', async () => {
+    const send = vi.fn().mockRejectedValueOnce(new Error('private provider details'));
+    const withEmail = new NotificationsService(repository, undefined, { configured: true, send } as never);
+    const record = await withEmail.queueResultsReleased({
+      schoolId: SCHOOL,
+      guardian: {
+        id: 'g-fail', schoolId: SCHOOL, userId: null, fullName: 'Parent',
+        email: 'parent@example.com', phoneE164: null,
+      },
+      studentId: 'student-2',
+    });
+    expect(record.status).toBe('failed');
+    expect(record.error).not.toContain('private provider details');
+    expect(record.attempts).toBe(1);
   });
 
   it('downgrades a disabled paid channel to email (BR-21)', async () => {

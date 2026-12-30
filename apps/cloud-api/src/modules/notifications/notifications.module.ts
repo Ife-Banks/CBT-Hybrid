@@ -11,10 +11,11 @@ import {
 } from './repositories/notification.repository';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
+import { EmailNotificationTransport } from './email-notification-transport';
 
 /**
- * Notification queue and log (API spec 11.2). Releases enqueue messages here;
- * the transport itself is simulated. Repositories use Drizzle when
+ * Notification queue and log (API spec 11.2). Email uses SMTP when configured.
+ * Repositories use Drizzle when
  * DATABASE_URL is configured, otherwise in-memory implementations.
  */
 @Module({
@@ -30,6 +31,7 @@ import { NotificationsService } from './notifications.service';
       inject: [ConfigService, DrizzleService],
     },
     NotificationsService,
+    EmailNotificationTransport,
   ],
   exports: [NotificationsService, NOTIFICATION_REPOSITORY],
 })

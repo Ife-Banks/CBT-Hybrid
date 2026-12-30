@@ -47,6 +47,7 @@ export const SessionUserSchema = z.object({
   /** Absent for the platform owner, who is not tied to a school. */
   school: SchoolRefSchema.optional(),
   must_change_password: z.boolean(),
+  totp_enabled: z.boolean(),
 });
 
 export type SessionUser = z.infer<typeof SessionUserSchema>;

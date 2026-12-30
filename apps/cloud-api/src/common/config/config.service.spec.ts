@@ -123,8 +123,21 @@ describe('ConfigService auth settings', () => {
       loadEnv({
         NODE_ENV: 'production',
         SESSION_SECRET: 'x'.repeat(32),
+        DATABASE_URL: 'postgres://user:secret@localhost:5432/cbt',
       } as unknown as NodeJS.ProcessEnv),
     ).not.toThrow();
+  });
+
+  it('requires the database in production so core routes cannot be silently omitted', () => {
+    expect(() => loadEnv({
+      NODE_ENV: 'production',
+      SESSION_SECRET: 'x'.repeat(32),
+    } as unknown as NodeJS.ProcessEnv)).toThrow(/DATABASE_URL/);
+    expect(() => loadEnv({
+      NODE_ENV: 'production',
+      SESSION_SECRET: 'x'.repeat(32),
+      DATABASE_URL: 'postgres://user:secret@localhost:5432/cbt',
+    } as unknown as NodeJS.ProcessEnv)).not.toThrow();
   });
 
   it('marks cookies Secure in production and for an HTTPS public URL', () => {
@@ -132,6 +145,7 @@ describe('ConfigService auth settings', () => {
 
     setEnv('NODE_ENV', 'production');
     setEnv('SESSION_SECRET', 'x'.repeat(32));
+    setEnv('DATABASE_URL', 'postgres://user:secret@localhost:5432/cbt');
     expect(new ConfigService().cookieSecure).toBe(true);
 
     setEnv('NODE_ENV', 'development');
