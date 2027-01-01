@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node ../../scripts/copy-static.mjs src/shared/database/migrations dist/shared/database/migrations",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run --passWithNoTests --coverage",
     "dev": "tsx watch src/main.ts",
     "start": "node dist/main.js",
     "clean": "node ../../scripts/clean.mjs dist",
@@ -37,6 +37,7 @@
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "26.6.5",
     "@types/supertest": "7.2.1",
+    "@vitest/coverage-v8": "5.0.4",
     "drizzle-kit": "^0.31.11",
     "supertest": "7.3.1",
     "tsx": "4.23.15",

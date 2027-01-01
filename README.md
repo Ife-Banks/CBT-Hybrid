@@ -18,7 +18,7 @@ and `docs/questions.md` for decisions and open items.
 ```
 apps/
   cloud-api/      NestJS: REST API, Sync API, background workers
-  cloud-web/      Next.js portals: admin, teacher, parent, platform owner (placeholder)
+  cloud-web/      Next.js App Router: School Admin portal core (shadcn/ui)
   school-server/  NestJS: Exam API, Console API, WebSocket, sync agent, backups
   exam-client/    React + Vite student client, built to static files (placeholder)
   installer/      Inno Setup + WinSW for the Windows school server (placeholder)
@@ -34,19 +34,27 @@ docs/             Specifications, phase plans, development guides
 
 ## Prerequisites
 
-- **Node.js 24** (see `.nvmrc`)
-- **pnpm 12** (`npm install -g pnpm@12` or `corepack enable`)
-- A **Neon** Postgres, **Upstash** Redis and **Cloudflare R2** account for
-  development (no local Docker required). See `docs/development/SETUP.md`.
+For the reproducible development environment, install **Docker Desktop** (or
+Docker Engine with Compose) and **Visual Studio Code** with the Dev Containers
+extension. The container provides Node.js 24, pnpm 12, and local PostgreSQL;
+you do not need hosted database credentials to check out and run the workspace.
+
+Host-based development is also supported with **Node.js 24** and **pnpm 12**.
+See `docs/development/SETUP.md` for both paths.
 
 ## Quick start
 
-```bash
-pnpm install
-pnpm dev:setup     # create .env from .env.example and check required values
-pnpm dev           # start all apps
-pnpm verify        # lint + typecheck + test + build + offline check
-```
+1. Clone the repository and open it in VS Code.
+2. Run **Dev Containers: Reopen in Container** from the command palette.
+3. In the container terminal, run:
+
+   ```bash
+   pnpm --filter @cbt/cloud-api db:migrate
+   pnpm dev
+   ```
+
+4. Open cloud-web at `http://localhost:3001` or the other app URLs below.
+5. Run `pnpm verify` to lint, typecheck, test, build, and check offline assets.
 
 Health checks: cloud-api `http://localhost:3000/health`,
 school-server `http://localhost:8080/health`.

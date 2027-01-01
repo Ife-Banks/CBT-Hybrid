@@ -22,6 +22,11 @@ export default defineConfig({
     globals: true,
     // e2e specs boot a full Nest app in `beforeAll`; under `turbo` parallel runs
     // that can exceed the 10s default and fail the hook.
-    hookTimeout: 30_000,
+    hookTimeout: 60_000,
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'html'],
+      thresholds: { statements: 60, branches: 48, functions: 58, lines: 61 },
+    },
   },
 });

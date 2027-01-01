@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run --passWithNoTests --coverage",
     "dev": "tsx watch src/main.ts",
     "start": "node dist/main.js",
     "clean": "node ../../scripts/clean.mjs dist",
@@ -43,6 +43,7 @@
     "@types/node": "26.6.5",
     "@types/nodemailer": "^8.0.2",
     "@types/supertest": "7.2.1",
+    "@vitest/coverage-v8": "5.0.4",
     "drizzle-kit": "^0.31.11",
     "supertest": "7.3.1",
     "tsx": "4.23.15",

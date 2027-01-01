@@ -25,25 +25,44 @@ pnpm blocks dependency build scripts by default. `esbuild` is approved in
 `pnpm-workspace.yaml` (`allowBuilds`). If a new dependency needs a build script,
 add it there.
 
-## 3. Development services (cloud)
+## 3. Reproducible local development (recommended)
 
-Development uses managed cloud services, so no local Docker is required.
+The Dev Container gives every contributor the same Node.js/pnpm toolchain and a
+local PostgreSQL instance. It does not use Supabase, Neon, Upstash, or cloud
+object storage, and it needs no hosted-service credentials.
 
-| Service        | Provider                                              | Purpose                      |
-| -------------- | ----------------------------------------------------- | ---------------------------- |
-| PostgreSQL     | [Neon](https://neon.tech)                             | cloud database               |
-| Redis          | [Upstash](https://upstash.com)                        | cache, rate limiting, BullMQ |
-| Object storage | [Cloudflare R2](https://developers.cloudflare.com/r2) | question assets and uploads  |
+1. Install Docker Desktop (or Docker Engine with Compose), VS Code, and the
+   Dev Containers extension.
+2. Open the repository in VS Code and select **Dev Containers: Reopen in
+   Container**. The container installs dependencies with the frozen lockfile.
+3. In the container terminal, apply the Cloud API database migrations and
+   start the apps:
 
-1. Create the three services.
-2. `pnpm dev:setup` copies `.env.example` to `.env` and reports what is missing.
-3. Fill in `DATABASE_URL`, `REDIS_URL` and the `S3_*` values.
-4. Re-run `pnpm dev:setup` until it reports everything present.
+   ```bash
+   pnpm --filter @cbt/cloud-api db:migrate
+   pnpm dev
+   ```
 
-These services are not yet consumed by any code (that starts in Phase 2/3); the
-configuration and validation scaffolding is in place now.
+The local database is persisted in a Docker volume. To start the same setup
+without VS Code:
 
-## 4. Run
+```bash
+docker compose -f .devcontainer/compose.yaml up --build -d
+docker compose -f .devcontainer/compose.yaml exec workspace pnpm install --frozen-lockfile
+docker compose -f .devcontainer/compose.yaml exec workspace pnpm --filter @cbt/cloud-api db:migrate
+docker compose -f .devcontainer/compose.yaml exec workspace pnpm dev
+```
+
+Stop the services with `docker compose -f .devcontainer/compose.yaml down`.
+The named PostgreSQL volume remains available for the next run.
+
+## 4. Host-based development (optional)
+
+You can still use your own PostgreSQL and optional hosted services. Copy
+`.env.example` to `.env`, then provide `DATABASE_URL` and any service settings
+you need. `pnpm dev:setup` reports missing values for the host-based setup.
+
+## 5. Run
 
 ```bash
 pnpm dev
@@ -56,10 +75,12 @@ pnpm dev
 | cloud-web     | http://localhost:3001        |
 | exam-client   | http://localhost:5173        |
 
-## 5. Verify
+## 6. Verify
 
 ```bash
 pnpm verify
 ```
 
 Runs lint, typecheck, tests, build, and the offline check.
+The test command also enforces per-package Vitest coverage minimums and creates
+HTML reports in each package's ignored `coverage/` folder.

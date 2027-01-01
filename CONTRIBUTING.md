@@ -32,6 +32,9 @@ pnpm verify
 - API tests: Supertest.
 - End-to-end: Playwright (added in a later phase).
 - Load: k6 (added in a later phase).
+- `pnpm test` runs the workspace coverage checks. Vitest writes local HTML
+  reports under each tested package's `coverage/` directory; the configured
+  minimums are enforced in CI and locally.
 
 ## Reporting conflicts
 

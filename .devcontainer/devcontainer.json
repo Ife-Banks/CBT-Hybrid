@@ -1,0 +1,16 @@
+{
+  "name": "CBT School development",
+  "dockerComposeFile": "compose.yaml",
+  "service": "workspace",
+  "workspaceFolder": "/workspace",
+  "shutdownAction": "stopCompose",
+  "forwardPorts": [3000, 3001, 5173, 8080, 5432],
+  "portsAttributes": {
+    "3000": { "label": "Cloud API" },
+    "3001": { "label": "Cloud Web" },
+    "5173": { "label": "Exam Client" },
+    "8080": { "label": "School Server" },
+    "5432": { "label": "Local PostgreSQL" }
+  },
+  "postCreateCommand": "pnpm install --frozen-lockfile"
+}

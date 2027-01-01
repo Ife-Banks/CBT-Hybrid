@@ -1,0 +1,53 @@
+services:
+  workspace:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+    command: sleep infinity
+    working_dir: /workspace
+    volumes:
+      - ..:/workspace:cached
+      - pnpm-store:/home/node/.local/share/pnpm/store
+      - workspace-data:/workspace/.local
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      PUBLIC_URL: http://localhost:3000
+      CLOUD_API_PORT: 3000
+      CLOUD_API_PUBLIC_URL: http://localhost:3000
+      SCHOOL_SERVER_PORT: 8080
+      CBT_DATA_DIR: /workspace/.local/school-data
+      DATABASE_URL: postgresql://cbt:cbt@postgres:5432/cbt_cloud
+      NEXT_PUBLIC_API_URL: http://localhost:3000/api/v1
+      NEXT_PUBLIC_SITE_URL: http://localhost:3001
+      MAIL_FROM: no-reply@cbt.local
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+      - "3001:3001"
+      - "5173:5173"
+      - "8080:8080"
+
+  postgres:
+    image: postgres:17.6-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cbt_cloud
+      POSTGRES_USER: cbt
+      POSTGRES_PASSWORD: cbt
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cbt -d cbt_cloud"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+volumes:
+  pnpm-store:
+  postgres-data:
+  workspace-data:

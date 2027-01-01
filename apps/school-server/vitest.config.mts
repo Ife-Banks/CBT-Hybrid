@@ -27,5 +27,10 @@ export default defineConfig({
     // `pnpm -r test` run the machine is saturated and on-access virus scanning
     // makes single tests that take milliseconds alone cross the 5s default.
     testTimeout: 30_000,
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'html'],
+      thresholds: { statements: 75, branches: 58, functions: 73, lines: 77 },
+    },
   },
 });
