@@ -4,7 +4,6 @@ import { VERSION, type HealthCheck, type ServiceHealth } from '@cbt/shared-types
 import { accessSync, constants, statfsSync } from 'node:fs';
 import * as os from 'node:os';
 import { SchoolConfigService } from '../../common/config/school-config.service';
-import { SqliteService } from '../../shared/database/sqlite.service';
 import { DrizzleSqliteService } from '../../shared/database/drizzle-sqlite.service';
 import { BackupService } from '../backup/backup.service';
 import { SyncService } from '../sync/sync.service';
@@ -82,7 +81,6 @@ class HealthDetailsResponseDto extends Object {
 export class HealthController {
   constructor(
     private readonly config: SchoolConfigService,
-    private readonly sqlite: SqliteService,
     private readonly drizzle: DrizzleSqliteService,
     private readonly syncService: SyncService,
     private readonly backups: BackupService,

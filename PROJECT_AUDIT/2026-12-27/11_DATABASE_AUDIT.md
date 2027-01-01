@@ -1,0 +1,5 @@
+# Database audit
+
+Cloud schema and 12 migration files are under `apps/cloud-api/src/shared/database/migrations`; school-server has SQLite schema and four migrations including exam delivery and sync. Migration metadata is present. School server has fresh tests that migrate a temporary SQLite DB and assert table/constraint behavior. Cloud migration runtime tests are explicitly skipped in `migration.spec.ts`; no isolated Postgres instance was available or used. Therefore cloud migration replay, production schema drift, backup/restore and query performance remain unverified.
+
+A major persistence gap is explicit in `CloudSyncStore`: roster/pack delta data is held in process-local Maps even when `DATABASE_URL` exists. Cloud sync records can be lost on restart and are not shared across replicas. The cloud schema may contain device tables but the delta controller is not wired to durable school/student/pack data in the inspected code. Do not apply migrations during recovery until the target is a disposable database and migration history is reviewed.

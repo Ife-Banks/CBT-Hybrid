@@ -1,0 +1,5 @@
+# Verification notes
+
+This file was present in the audit folder at final reconciliation and claims `pnpm build` completed and cloud-api had 445 tests passing. Those results were not observed by the primary audit process and are not independently reproducible from the captured outputs; they conflict with the direct cloud test command that never returned a final summary. Treat these claims as unverified, not as audit results. No primary-agent build command was run. The primary-agent results are in `commands-summary.md` and `17_BUILD_AND_TEST_RESULTS.md`.
+
+Separately, the primary-agent observed: workspace typecheck success from cache; workspace tests success from cache; direct exam-core 104, shared-types 35, school-server 256; lint failed with 122; offline check passed on existing output. The cloud suite remains unverified.

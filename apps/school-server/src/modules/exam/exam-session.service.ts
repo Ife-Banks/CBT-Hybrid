@@ -237,6 +237,7 @@ export class ExamSessionService {
     const endsAt = new Date(Math.min(now + durationMs, Date.parse(sitting.windowEnd))).toISOString();
 
     const token = this.newToken();
+    const previousReset = await this.sessionRepo.findLatestResetBySittingAndStudent(sitting.id, student.id);
     const session: SessionRecord = {
       id: uuidv7(),
       sittingId: sitting.id,
@@ -255,6 +256,21 @@ export class ExamSessionService {
       lastIp: ip,
     };
     await this.sessionRepo.create(session);
+
+    // A console reset can preserve draft work. Reattach those answers to the
+    // new session before returning it; an empty reset carries nothing forward.
+    let startSeq = 0;
+    if (previousReset) {
+      const previousAnswers = await this.sessionRepo.listAnswers(previousReset.id);
+      if (previousAnswers.length > 0) {
+        startSeq = 1;
+        await this.sessionRepo.saveAnswers(session.id, previousAnswers.map((answer) => ({
+          questionId: answer.questionId,
+          answer: answer.answer,
+          flagged: answer.flagged,
+        })), startSeq, startedAt);
+      }
+    }
 
     await this.outboxRepo.insert({
       eventId: uuidv7(),
@@ -280,7 +296,7 @@ export class ExamSessionService {
       started_at: startedAt,
       ends_at: endsAt,
       remaining_ms: remainingMs(endsAt, now),
-      seq: 0,
+      seq: startSeq,
       questions,
       assets_base: '/api/v1/exam/assets/',
     };
@@ -400,6 +416,102 @@ export class ExamSessionService {
     return { time_up: timeUp, window_closed: windowClosed };
   }
 
+  /** Finalise every live session when an invigilator closes a sitting early. */
+  async closeSittingSessions(sittingId: string, now = Date.now()): Promise<number> {
+    const at = nowIso(now);
+    const live = await this.sessionRepo.listInProgressBySitting(sittingId);
+    for (const session of live) {
+      await this.finalise(session, 'window_closed', at, session.lastSeq, []);
+    }
+    return live.length;
+  }
+
+  /** Console projection for live progress; answer keys never leave PackImportService. */
+  async listConsoleSessions(sittingId: string, limit = 200) {
+    const sitting = await this.catalogRepo.findSitting(sittingId);
+    if (!sitting) throw problem('NOT_FOUND', 'Sitting not found');
+    const exam = await this.catalogRepo.findExam(sitting.examId);
+    if (!exam) throw problem('NOT_FOUND', 'Exam not found');
+    const pack = await this.packImport.loadPack(sitting.packId);
+    const rows = (await this.sessionRepo.listSessionsBySitting(sittingId)).slice(0, limit);
+    return Promise.all(rows.map(async (session) => {
+      const [student, saved] = await Promise.all([
+        this.catalogRepo.findStudentById(session.studentId),
+        this.sessionRepo.listAnswers(session.id),
+      ]);
+      const lastSavedAt = saved.reduce<string | null>((latest, row) =>
+        !latest || row.savedAt > latest ? row.savedAt : latest, null);
+      const started = Date.parse(session.startedAt);
+      const allocatedMs = exam.durationMin * 60_000 + sitting.extraTimeMin * 60_000;
+      const extraSeconds = Number.isFinite(started)
+        ? Math.max(0, Math.round((Date.parse(session.endsAt) - started - allocatedMs) / 1000))
+        : 0;
+      const lastSeen = session.lastSeenAt ? Date.parse(session.lastSeenAt) : Number.NaN;
+      return {
+        session_id: session.id,
+        student: student?.fullName ?? 'Unknown student',
+        student_id: session.studentId,
+        seat: session.seat,
+        status: session.status,
+        answered: saved.filter((answer) => answer.answer !== null).length,
+        total: pack.questions.length,
+        last_saved_at: lastSavedAt,
+        online: Number.isFinite(lastSeen) && Date.now() - lastSeen <= 30_000,
+        extra_seconds: extraSeconds,
+      };
+    }));
+  }
+
+  /** Add time to all current sessions in a sitting or to one selected session. */
+  async addConsoleExtraTime(input: { sittingId?: string; minutes: number; sessionId?: string }) {
+    const at = Date.now();
+    if (input.sessionId) {
+      const session = await this.sessionRepo.findById(input.sessionId);
+      if (!session || (input.sittingId && session.sittingId !== input.sittingId)) throw problem('NOT_FOUND', 'Session not found in this sitting');
+      if (session.status !== 'in_progress') throw problem('CONFLICT', 'Extra time can only be added to an in-progress session');
+      const end = Date.parse(session.endsAt);
+      if (!Number.isFinite(end)) throw problem('CONFLICT', 'Session end time is invalid');
+      await this.sessionRepo.updateEndsAt(session.id, new Date(end + input.minutes * 60_000).toISOString());
+      await this.sessionRepo.insertSessionEvent({ sessionId: session.id, type: 'extra_time_added', at: nowIso(at) });
+      return { sessions_updated: 1, extra_seconds: input.minutes * 60 };
+    }
+
+    if (!input.sittingId) throw problem('BAD_REQUEST', 'A sitting is required for room-wide extra time');
+    const sitting = await this.catalogRepo.findSitting(input.sittingId);
+    if (!sitting) throw problem('NOT_FOUND', 'Sitting not found');
+    await this.catalogRepo.addSittingExtraTime(input.sittingId, input.minutes);
+    const live = await this.sessionRepo.listInProgressBySitting(input.sittingId);
+    for (const session of live) {
+      const end = Date.parse(session.endsAt);
+      if (!Number.isFinite(end)) continue;
+      await this.sessionRepo.updateEndsAt(session.id, new Date(end + input.minutes * 60_000).toISOString());
+      await this.sessionRepo.insertSessionEvent({ sessionId: session.id, type: 'extra_time_added', at: nowIso(at) });
+    }
+    return { sessions_updated: live.length, extra_seconds: input.minutes * 60 };
+  }
+
+  async releaseConsoleSeat(sessionId: string) {
+    const session = await this.sessionRepo.findById(sessionId);
+    if (!session) throw problem('NOT_FOUND', 'Session not found');
+    if (session.status !== 'in_progress') throw problem('CONFLICT', 'Only an in-progress session can release its seat');
+    await this.sessionRepo.releaseSeat(sessionId);
+    await this.sessionRepo.insertSessionEvent({ sessionId, type: 'seat_released', at: nowIso() });
+    return { success: true, session_id: sessionId };
+  }
+
+  async resetConsoleSession(sessionId: string, keepAnswers: boolean) {
+    const session = await this.sessionRepo.findById(sessionId);
+    if (!session) throw problem('NOT_FOUND', 'Session not found');
+    if (session.status !== 'in_progress') throw problem('CONFLICT', 'Only an in-progress session can be reset');
+    await this.sessionRepo.resetSession(sessionId, keepAnswers);
+    await this.sessionRepo.insertSessionEvent({
+      sessionId,
+      type: keepAnswers ? 'session_reset_answers_kept' : 'session_reset_answers_cleared',
+      at: nowIso(),
+    });
+    return { success: true, session_id: sessionId, keep_answers: keepAnswers };
+  }
+
   // ── internals ────────────────────────────────────────────────────────────
 
   private assertOpen(session: SessionRecord): void {
@@ -469,7 +581,7 @@ export class ExamSessionService {
     seq: number,
     changes: readonly AnswerChange[],
   ): Promise<{ score: number; max_score: number; percent: number }> {
-    const { sitting, pack } = await this.loadContext(session);
+    const { sitting, pack, exam } = await this.loadContext(session);
     const stored = await this.sessionRepo.listAnswers(session.id);
     const storedByQuestion = new Map(stored.map((answer) => [answer.questionId, answer]));
 
@@ -541,7 +653,10 @@ export class ExamSessionService {
             started_at: session.startedAt,
             submitted_at: at,
             submit_reason: reason,
-            extra_seconds: (sitting.extraTimeMin ?? 0) * 60,
+            extra_seconds: Math.max(
+              (sitting.extraTimeMin ?? 0) * 60,
+              Math.max(0, Math.round((Date.parse(session.endsAt) - Date.parse(session.startedAt) - exam.durationMin * 60_000) / 1000)),
+            ),
             answers: finalAnswers.map((answer) => ({
               question_id: answer.questionId,
               answer: answer.answer,

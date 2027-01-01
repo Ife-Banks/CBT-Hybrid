@@ -43,6 +43,14 @@ export class SyncScopeService {
     return this.cachedSchoolId;
   }
 
+  /** Sync cadence is supplied by activation and persisted with device identity. */
+  async getSyncIntervalSeconds(): Promise<number | null> {
+    const deviceId = await this.metaRepo.get(META_KEYS.deviceId);
+    if (!deviceId) return null;
+    const stored = Number(await this.metaRepo.get(META_KEYS.syncIntervalSeconds));
+    return Number.isInteger(stored) && stored >= 60 && stored <= 86_400 ? stored : 900;
+  }
+
   /** The namespaced key for a base key (`roster_cursor` → `school:X:roster_cursor`). */
   scopeKey(base: string, schoolId: string): string {
     return `${SCOPE_PREFIX}:${schoolId}:${base}`;

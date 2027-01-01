@@ -199,6 +199,19 @@ describe('SQLite Migration Tests', () => {
     expect(fresh?.answerJson).toBe('{"option_id":"o2"}');
     expect(fresh?.seq).toBe(6);
 
+    // Reset sessions remain as history but no longer block a new live attempt.
+    db.update(schema.examSessions).set({ status: 'reset' }).where(eq(schema.examSessions.id, 'sess1')).run();
+    db.insert(schema.examSessions).values({
+      id: 'sess2',
+      sittingId: 'sit1',
+      studentId: 'st1',
+      tokenHash: 'hash-2',
+      seed: 43,
+      startedAt: '2026-10-20T08:10:00.000Z',
+      endsAt: '2026-10-20T09:10:00.000Z',
+    }).run();
+    expect(db.select().from(schema.examSessions).all()).toHaveLength(2);
+
     // The section CHECK constraint rejects values outside the enum.
     expect(() =>
       db.insert(schema.classes).values({ id: 'bad', name: 'X', section: 'tertiary' }).run(),

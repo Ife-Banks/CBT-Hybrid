@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { isConflictStrategy, type ConflictStrategy } from './domain/conflict-strategies';
 import { SyncService } from './sync.service';
+import { ConsoleAuthGuard } from '../console/console-auth.guard';
 
 /**
  * Sync Agent API (API spec section 13, Phase 8).
@@ -9,6 +10,7 @@ import { SyncService } from './sync.service';
  */
 @ApiTags('sync')
 @Controller('api/v1/sync')
+@UseGuards(ConsoleAuthGuard)
 export class SyncController {
   constructor(private readonly syncService: SyncService) {}
 

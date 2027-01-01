@@ -7,6 +7,7 @@ import { SyncModule } from '../sync/sync.module';
 import { ConsoleAuthModule } from './console-auth.module';
 import { ConsoleController } from './console.controller';
 import { ConsoleService } from './console.service';
+import { ExamModule } from '../exam/exam.module';
 import {
   CATALOG_REPOSITORY,
   DrizzleCatalogRepository,
@@ -21,7 +22,7 @@ import {
  * Provides PIN sign-in, overview/readiness dashboard, and sitting management.
  */
 @Module({
-  imports: [DatabaseModule, BackupModule, SetupModule, SyncModule, AuditModule, ConsoleAuthModule],
+  imports: [DatabaseModule, BackupModule, SetupModule, SyncModule, ExamModule, AuditModule, ConsoleAuthModule],
   controllers: [ConsoleController],
   providers: [
     ConsoleService,

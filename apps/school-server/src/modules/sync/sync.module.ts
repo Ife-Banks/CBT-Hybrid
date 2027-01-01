@@ -29,6 +29,7 @@ import { DeviceSecretModule } from '../setup/device-secret.module';
 import { SyncSigner } from './sync-signer';
 import { BackupUploadService } from './backup-upload.service';
 import { CloudRestoreService } from './cloud-restore.service';
+import { ConsoleAuthModule } from '../console/console-auth.module';
 
 /**
  * Sync agent module (Phase 7/8). Beyond the push/pull cycle it owns the Phase 8
@@ -36,7 +37,7 @@ import { CloudRestoreService } from './cloud-restore.service';
  * retry history and cross-school scoping.
  */
 @Module({
-  imports: [ExamModule, DeviceSecretModule],
+  imports: [ExamModule, DeviceSecretModule, ConsoleAuthModule],
   controllers: [SyncController],
   providers: [
     SyncService,

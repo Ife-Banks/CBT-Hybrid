@@ -9,6 +9,7 @@ import { META_KEYS, type MetaRepository } from '../exam/repositories/meta.reposi
 import type { SyncService } from '../sync/sync.service';
 import type { SchoolConfigService } from '../../common/config/school-config.service';
 import type { ExamRecord, PackRecord, SittingRecord } from '../exam/domain/types';
+import type { ExamSessionService } from '../exam/exam-session.service';
 import { InMemoryDeviceSecretStore } from '../setup/device-secret.store';
 import type { ConsoleAuditService } from '../audit/console-audit.service';
 import { ConsoleService } from './console.service';
@@ -67,6 +68,7 @@ async function build(secret: string | null = SECRET) {
     secrets,
     sessions,
     audit as unknown as ConsoleAuditService,
+    {} as ExamSessionService,
   );
   return { meta, secrets, service, sessions, audit };
 }
@@ -259,6 +261,8 @@ async function buildDetail(
   const sitting = options.sitting === undefined ? sittingRecord() : options.sitting;
   const catalog = {
     findSitting: async () => sitting,
+    openSitting: async () => {},
+    closeSitting: async () => {},
     findExam: async () => EXAM,
     findClassName: async () => 'JSS 2 Gold',
     findSubjectName: async () => 'Mathematics',
@@ -282,6 +286,14 @@ async function buildDetail(
       lastSyncAt: options.lastSyncAt ?? '2026-10-20T06:00:00.000Z',
     }),
   } as unknown as SyncService;
+  const audit = new FakeAudit();
+  const examSessions = {
+    closeSittingSessions: async () => 0,
+    listConsoleSessions: async () => [],
+    addConsoleExtraTime: async () => ({ sessions_updated: 2, extra_seconds: 600 }),
+    releaseConsoleSeat: async (sessionId: string) => ({ success: true, session_id: sessionId }),
+    resetConsoleSession: async (sessionId: string, keepAnswers: boolean) => ({ success: true, session_id: sessionId, keep_answers: keepAnswers }),
+  };
   const service = new ConsoleService(
     meta,
     catalog,
@@ -291,9 +303,10 @@ async function buildDetail(
     config(),
     new InMemoryDeviceSecretStore(),
     new ConsoleSessionService(),
-    new FakeAudit() as unknown as ConsoleAuditService,
+    audit as unknown as ConsoleAuditService,
+    examSessions as unknown as ExamSessionService,
   );
-  return { service, meta };
+  return { service, meta, audit };
 }
 
 describe('ConsoleService.getSitting (API spec 17.3)', () => {
@@ -355,5 +368,62 @@ describe('ConsoleService.getSitting (API spec 17.3)', () => {
     expect(packCheck?.ok).toBe(false);
     expect(packCheck?.action).toBeDefined();
     expect(detail.readiness.ready).toBe(false);
+  });
+});
+
+describe('ConsoleService.openSitting readiness override', () => {
+  it('requires an override reason when readiness checks fail and audits the reason', async () => {
+    const { service, audit } = await buildDetail();
+    await expect(service.openSitting('sit-1')).rejects.toThrow('Sitting is not ready');
+    await expect(service.openSitting('sit-1', 'Front desk', 'Principal approved opening')).resolves.toEqual({ success: true });
+    expect(audit.entries.at(-1)).toMatchObject({
+      action: 'sitting.opened',
+      actor: 'Front desk',
+      detail: { sitting_id: 'sit-1', override_reason: 'Principal approved opening' },
+    });
+  });
+});
+
+describe('ConsoleService extra-time actions', () => {
+  it('requires an open sitting, applies whole-room time and records the operator reason', async () => {
+    const { service, audit } = await buildDetail({ sitting: sittingRecord({ status: 'open' }) });
+    await expect(service.addSittingExtraTime('sit-1', 10, 'Power interruption', 'Invigilator')).resolves.toMatchObject({
+      success: true,
+      sessions_updated: 2,
+      extra_seconds: 600,
+    });
+    expect(audit.entries.at(-1)).toMatchObject({ action: 'sitting.extra_time_added', actor: 'Invigilator' });
+  });
+
+  it('rejects room-wide time for a sitting that is not open', async () => {
+    const { service } = await buildDetail();
+    await expect(service.addSittingExtraTime('sit-1', 5, 'Started late')).rejects.toThrow('only be added while a sitting is open');
+  });
+
+  it('audits seat release with the invigilator reason', async () => {
+    const { service, audit } = await buildDetail();
+    await expect(service.releaseSessionSeat('session-1', 'Student moved PCs', 'Invigilator')).resolves.toEqual({
+      success: true,
+      session_id: 'session-1',
+    });
+    expect(audit.entries.at(-1)).toMatchObject({
+      action: 'session.seat_released',
+      actor: 'Invigilator',
+      detail: { session_id: 'session-1', reason: 'Student moved PCs' },
+    });
+  });
+
+  it('audits a reset and whether saved answers are retained', async () => {
+    const { service, audit } = await buildDetail();
+    await expect(service.resetSession('session-1', true, 'Student restarted', 'Invigilator')).resolves.toEqual({
+      success: true,
+      session_id: 'session-1',
+      keep_answers: true,
+    });
+    expect(audit.entries.at(-1)).toMatchObject({
+      action: 'session.reset',
+      actor: 'Invigilator',
+      detail: { session_id: 'session-1', keep_answers: true, reason: 'Student restarted' },
+    });
   });
 });

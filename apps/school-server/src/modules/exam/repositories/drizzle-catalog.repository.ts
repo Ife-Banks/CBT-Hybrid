@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, count, eq, lte, or } from 'drizzle-orm';
+import { and, asc, count, eq, lte, or, sql } from 'drizzle-orm';
 import { DrizzleSqliteService } from '../../../shared/database/drizzle-sqlite.service';
 import type { SqliteDB } from '../../../shared/database/drizzle-sqlite.service';
 import {
@@ -112,6 +112,11 @@ export class DrizzleCatalogRepository implements CatalogRepository {
     return rows[0] ? toSittingRecord(rows[0]) : null;
   }
 
+  async listSittings(limit: number): Promise<SittingRecord[]> {
+    const rows = await this.db.select().from(sittings).orderBy(asc(sittings.windowStart)).limit(limit);
+    return rows.map(toSittingRecord);
+  }
+
   async listOpenSittingsForClass(classId: string): Promise<SittingRecord[]> {
     const rows = await this.db
       .select()
@@ -204,6 +209,12 @@ export class DrizzleCatalogRepository implements CatalogRepository {
     await this.db
       .update(sittings)
       .set({ status: 'closed', closedAt: new Date().toISOString() })
+      .where(eq(sittings.id, sittingId));
+  }
+
+  async addSittingExtraTime(sittingId: string, minutes: number): Promise<void> {
+    await this.db.update(sittings)
+      .set({ extraTimeMin: sql`${sittings.extraTimeMin} + ${minutes}` })
       .where(eq(sittings.id, sittingId));
   }
 

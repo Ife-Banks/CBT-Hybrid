@@ -1,0 +1,16 @@
+# Master backlog
+
+| ID | Priority | Task | Evidence / reason | Acceptance |
+|---|---|---|---|---|
+| R01 | P0 | Define one authenticated request principal contract and update cloud question/exam handlers | `AuthGuard` sets `request.auth`; `AuthRequest` declares only `auth`; handlers read `req.user` | Authenticated e2e tests for representative read/write endpoints pass without undefined dereference; identity comes only from validated session |
+| R02 | P0 | Remove fixed school/user literals and enforce tenant scope on every exam/class/sitting/question operation | `apps/cloud-api/src/modules/exams/exams.controller.ts` uses `school-id`/`user-id` in most routes | Two-school test proves reads/writes cannot cross tenant and audit actor matches session |
+| R03 | P0 | Add explicit ability policy and negative role tests to sensitive routes | `AbilitiesGuard` returns true with no declared rules; reviewed controller routes have no `@CheckAbilities` | Route matrix maps every endpoint to permission; forbidden roles get 403 in HTTP tests |
+| R04 | P0 | Make cloud sync authenticated, signed, school-scoped and durable | Sync controller no guard; CloudSyncStore maps are process-local; school server signs device requests | Isolated cloud DB integration test covers activation, roster/pack pull, result push, retry/idempotency and restart persistence for two schools |
+| R05 | P1 | Implement minimal offline student exam client | Current public page says Placeholder | Chrome 109 local bundle supports login, start, answer, autosave/resume, submit; offline check and keyboard acceptance pass |
+| R06 | P1 | Implement cloud teacher/admin/parent vertical slices | Current web page says Placeholder; PRD requires flows | Teacher builds/publishes; admin reviews/releases; parent sees own released results; synthetic HTTP/browser e2e passes |
+| R07 | P1 | Verify installer and recovery on clean Windows VM | Build/toolchain requirements and production claims unverified | Install/upgrade/rollback and replacement restore drills pass without losing sessions/data |
+| R08 | P1 | Reconcile canonical requirements/spec copies and owner decisions | Duplicate docs; draft statuses and conflicting progress snapshots | One documented canonical version and explicit MVP decisions, traceable acceptance list |
+| R09 | P1 | Complete end-to-end performance/security/operations acceptance | No field/load/restore/monitoring evidence | Defined lab pilot targets pass with synthetic accounts; backup and incident runbooks proven |
+| R10 | P2 | Implement required invitation claim and real notification provider, if owner confirms MVP channel | Docs say claim and email/SMS transport incomplete/deferred | A synthetic invited user claims securely and delivery/retry is observed in sandbox |
+
+Order: R01, R02, R03, R04; then parallelize R05/R06 only against the corrected contracts; R07/R08 as prerequisites to pilot; R09 before release; R10 after owner confirms channel/scope. Effort: R01–04 L/XL, R05–06 XL, R07 L, R08 M, R09 L, R10 M/L. Estimates are relative. Exact file evidence and routes are in [12_BUG_REGISTER.md](12_BUG_REGISTER.md), [10_API_AND_INTEGRATION_AUDIT.md](10_API_AND_INTEGRATION_AUDIT.md), and [18_TESTING_GAPS.md](18_TESTING_GAPS.md).

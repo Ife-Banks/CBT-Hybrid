@@ -1,0 +1,10 @@
+flowchart TD
+  T["Teacher: author exam (cloud-web)"] --> P["Publish → .cbtpack<br/>canonical JSON+ZIP+AES-GCM keys+Ed25519 sign"]
+  P --> SYNC["school-server pulls pack §13<br/>verifyPack vs cloud pubkey+school id"]
+  INV["Invigilator: console open sitting"] --> READY["readiness checks"]
+  READY --> STU["Student login: code+exam key → HMAC ticket → session"]
+  STU --> EXAM["answers batched, seq-guarded, autosave"]
+  EXAM --> EXP["expiry sweep: time_up / window_closed"]
+  EXP --> SUB["submit → mark → result + outbox events"]
+  SUB --> PUSH["sync agent pushes outbox → cloud /sync/v1/results"]
+  PUSH --> CLOUD["cloud re-marks, review → release → parent portal"]

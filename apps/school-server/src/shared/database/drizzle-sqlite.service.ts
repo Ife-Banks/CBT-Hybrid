@@ -33,6 +33,11 @@ export class DrizzleSqliteService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleInit(): Promise<void> {
     mkdirSync(this.config.dataDir, { recursive: true });
+    // Keep the documented on-disk layout available from the first boot, even
+    // before the first pack is downloaded or moved between lifecycle folders.
+    for (const folder of Object.values(this.config.examPackFolders)) {
+      mkdirSync(folder, { recursive: true });
+    }
 
     try {
       // Create SQLite database with better-sqlite3
@@ -42,6 +47,7 @@ export class DrizzleSqliteService implements OnModuleInit, OnModuleDestroy {
       this.sqlite.pragma('journal_mode = WAL');
       this.sqlite.pragma('synchronous = FULL');
       this.sqlite.pragma('foreign_keys = ON');
+      this.sqlite.pragma('busy_timeout = 5000');
 
       // Create Drizzle instance
       this.db = drizzle(this.sqlite, { schema });
@@ -95,11 +101,9 @@ export class DrizzleSqliteService implements OnModuleInit, OnModuleDestroy {
       this.pruneDirectory(this.config.preMigrationBackupsDir, 3);
       this.logger.log(`Backed up the database before migrating: ${target}`, 'DrizzleSqliteService');
     } catch (error) {
-      // A failed backup must not stop the school server from starting.
-      this.logger.warn(
-        `Could not back up before migrating: ${error instanceof Error ? error.message : String(error)}`,
-        'DrizzleSqliteService',
-      );
+      const detail = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Could not back up before migrating: ${detail}`, detail, 'DrizzleSqliteService');
+      throw new Error(`Refusing to migrate without a pre-migration backup: ${detail}`);
     }
   }
 

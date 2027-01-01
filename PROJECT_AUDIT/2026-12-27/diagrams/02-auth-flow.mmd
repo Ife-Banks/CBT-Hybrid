@@ -1,0 +1,11 @@
+sequenceDiagram
+  actor U as Staff/Parent
+  participant W as cloud-web (future)
+  participant A as cloud-api
+  U->>W: credentials
+  W->>A: POST /auth/login
+  A->>A: argon2id verify, lockout check, CSRF derive
+  A-->>W: Set-Cookie cbt_session (HttpOnly) + cbt_csrf
+  W->>A: unsafe request + X-CSRF-Token
+  A->>A: AuthGuard(session) → CASL abilities {school_id}
+  A-->>W: data / problem+json error

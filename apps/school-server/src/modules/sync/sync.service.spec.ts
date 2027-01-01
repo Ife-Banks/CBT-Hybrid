@@ -18,7 +18,7 @@ import { SyncProgressService } from './sync-progress.service';
 import { SyncScopeService } from './sync-scope.service';
 import { SyncService } from './sync.service';
 import { createInMemoryDb, type InMemoryDb } from './testing/in-memory-db';
-import { classes, students } from '../../shared/database/schema';
+import { classes, meta, students } from '../../shared/database/schema';
 
 class FakeOutbox implements OutboxRepository {
   private readonly events = new Map<string, OutboxEventRecord & { acked: boolean; next: number }>();
@@ -162,6 +162,21 @@ describe('SyncService', () => {
     const result = await service.sync();
     expect(result.errors).toEqual(['Sync is disabled in offline mode']);
     expect(await metricsRepo.listRecent('local', 10)).toHaveLength(0);
+  });
+
+  it('runs scheduled sync only after activation and respects its interval', async () => {
+    await service.runScheduledSync();
+    expect(await metricsRepo.listRecent('local', 10)).toHaveLength(0);
+
+    await memo.db.insert(meta).values([
+      { key: 'device_id', value: 'device-1' },
+      { key: 'sync_interval_seconds', value: '900' },
+    ]);
+    await service.runScheduledSync();
+    expect(await metricsRepo.listRecent('local', 10)).toHaveLength(1);
+
+    await service.runScheduledSync();
+    expect(await metricsRepo.listRecent('local', 10)).toHaveLength(1);
   });
 
   it('pushes outbox events, pulls the roster and records success', async () => {

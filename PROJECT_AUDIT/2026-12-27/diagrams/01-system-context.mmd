@@ -1,0 +1,13 @@
+flowchart LR
+  subgraph School["School LAN (offline-capable)"]
+    PCs["Lab PCs<br/>exam-client (placeholder)"]
+    SS["school-server<br/>NestJS + SQLite"]
+    PCs <-->|"HTTP §16 exam API<br/>static client"| SS
+  end
+  subgraph Cloud["Cloud"]
+    API["cloud-api<br/>NestJS + PostgreSQL"]
+    WEB["cloud-web portals<br/>(NOT BUILT)"]
+    WEB <-->|"cookie+CSRF"| API
+  end
+  SS <-->|"signed HTTPS §13<br/>activate/heartbeat/results/roster/packs/backups"| API
+  EXT["External: Neon PG, R2/S3*, SMTP*, SMS/WA*"] -.->|"*configured, unused/unbuilt"| API

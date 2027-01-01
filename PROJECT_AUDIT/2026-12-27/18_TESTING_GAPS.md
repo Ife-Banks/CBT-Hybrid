@@ -1,0 +1,5 @@
+# Testing gaps
+
+Critical missing or insufficient evidence: authenticated HTTP tests for the current cloud `request.auth` shape across question/exam controllers; role-by-role permission tests; cross-school ID tampering tests; signed school-device result/roster/pack sync end-to-end against durable cloud storage; duplicate/retry behavior across DB restart; student browser flows (save, reload, server restart, submit, no internet); parent multi-child privacy in UI; installer upgrade/rollback and replacement-server recovery on Windows VM; accessibility and Chrome 109 constraints; full cloud migration replay from empty Postgres.
+
+Minimum before active feature work: fresh targeted cloud controller tests and package typechecks around auth/tenant fixes. Before MVP: synthetic end-to-end journeys covering offline exam, loss/restart, signed sync/retry, release, parent access and tenant isolation. Before production: the above plus Windows installer/recovery drill, backup restore, monitoring, security review and load/field acceptance. No coverage percentage is available.

@@ -19,6 +19,7 @@ import { problem } from '../../common/http/problem';
 import { diskFreeMb, sittingReadiness } from './sitting-readiness';
 import { ConsoleAuditService } from '../audit/console-audit.service';
 import { ConsoleSessionService } from './console-session.service';
+import { ExamSessionService } from '../exam/exam-session.service';
 
 /** Five wrong PINs lock that client out for five minutes (API spec 17.1). */
 const MAX_PIN_ATTEMPTS = 5;
@@ -44,6 +45,7 @@ export class ConsoleService {
     @Inject(DEVICE_SECRET_STORE) private readonly deviceSecrets: DeviceSecretStore,
     private readonly sessions: ConsoleSessionService,
     private readonly audit: ConsoleAuditService,
+    private readonly examSessions: ExamSessionService,
   ) {}
 
   async login(
@@ -143,9 +145,65 @@ export class ConsoleService {
     };
   }
 
-  async openSitting(sittingId: string, actor = 'console') {
+  async listSittings(limit = 100) {
+    const rows = await this.catalogRepo.listSittings(limit);
+    return Promise.all(rows.map(async (sitting) => {
+      const [exam, className] = await Promise.all([
+        this.catalogRepo.findExam(sitting.examId),
+        this.catalogRepo.findClassName(sitting.classId),
+      ]);
+      return {
+        id: sitting.id,
+        status: sitting.status,
+        window_start: sitting.windowStart,
+        window_end: sitting.windowEnd,
+        exam_title: exam?.title ?? 'Exam',
+        class_name: className ?? 'Class',
+      };
+    }));
+  }
+
+  listSittingSessions(sittingId: string, limit = 200) {
+    return this.examSessions.listConsoleSessions(sittingId, limit);
+  }
+
+  async addSittingExtraTime(sittingId: string, minutes: number, reason: string, actor = 'console') {
+    const sitting = await this.catalogRepo.findSitting(sittingId);
+    if (!sitting) throw problem('NOT_FOUND', 'Sitting not found');
+    if (sitting.status !== 'open') throw problem('CONFLICT', 'Extra time can only be added while a sitting is open');
+    const result = await this.examSessions.addConsoleExtraTime({ sittingId, minutes });
+    await this.audit.record('sitting.extra_time_added', actor, { sitting_id: sittingId, minutes, reason, ...result });
+    return { success: true, ...result };
+  }
+
+  async addSessionExtraTime(sessionId: string, minutes: number, reason: string, actor = 'console') {
+    const result = await this.examSessions.addConsoleExtraTime({ sessionId, minutes });
+    await this.audit.record('session.extra_time_added', actor, { session_id: sessionId, minutes, reason, ...result });
+    return { success: true, ...result };
+  }
+
+  async releaseSessionSeat(sessionId: string, reason: string, actor = 'console') {
+    const result = await this.examSessions.releaseConsoleSeat(sessionId);
+    await this.audit.record('session.seat_released', actor, { session_id: sessionId, reason });
+    return result;
+  }
+
+  async resetSession(sessionId: string, keepAnswers: boolean, reason: string, actor = 'console') {
+    const result = await this.examSessions.resetConsoleSession(sessionId, keepAnswers);
+    await this.audit.record('session.reset', actor, { session_id: sessionId, keep_answers: keepAnswers, reason });
+    return result;
+  }
+
+  async openSitting(sittingId: string, actor = 'console', overrideReason?: string) {
+    const detail = await this.getSitting(sittingId);
+    if (!detail.readiness.ready && !overrideReason) {
+      throw problem('CONFLICT', 'Sitting is not ready. Fix the checks or provide an override reason.');
+    }
     await this.catalogRepo.openSitting(sittingId);
-    await this.audit.record('sitting.opened', actor, { sitting_id: sittingId });
+    await this.audit.record('sitting.opened', actor, {
+      sitting_id: sittingId,
+      ...(overrideReason ? { override_reason: overrideReason } : {}),
+    });
     return { success: true };
   }
 
@@ -227,6 +285,7 @@ export class ConsoleService {
 
   async closeSitting(sittingId: string, actor = 'console') {
     await this.catalogRepo.closeSitting(sittingId);
+    const submittedSessions = await this.examSessions.closeSittingSessions(sittingId);
     // Results are safest on disk right after a sitting, so a backup runs here
     // too (US-15.4). A failed backup must not fail closing the sitting.
     let backupOk = true;
@@ -242,6 +301,7 @@ export class ConsoleService {
     }
     await this.audit.record('sitting.closed', actor, {
       sitting_id: sittingId,
+      submitted_sessions: submittedSessions,
       backup_ok: backupOk,
     });
     return { success: true };

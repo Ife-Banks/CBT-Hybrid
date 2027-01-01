@@ -49,6 +49,32 @@ export class DrizzleSessionRepository implements SessionRepository {
     return rows[0] ? toSessionRecord(rows[0]) : null;
   }
 
+  async listInProgressBySitting(sittingId: string): Promise<SessionRecord[]> {
+    const rows = await this.db.select().from(examSessions).where(and(
+      eq(examSessions.sittingId, sittingId),
+      eq(examSessions.status, 'in_progress'),
+    ));
+    return rows.map(toSessionRecord);
+  }
+
+  async listSessionsBySitting(sittingId: string): Promise<SessionRecord[]> {
+    const rows = await this.db
+      .select()
+      .from(examSessions)
+      .where(eq(examSessions.sittingId, sittingId))
+      .orderBy(sql`${examSessions.startedAt} DESC`);
+    return rows.map(toSessionRecord);
+  }
+
+  async findLatestResetBySittingAndStudent(sittingId: string, studentId: string): Promise<SessionRecord | null> {
+    const rows = await this.db.select().from(examSessions).where(and(
+      eq(examSessions.sittingId, sittingId),
+      eq(examSessions.studentId, studentId),
+      eq(examSessions.status, 'reset'),
+    )).orderBy(sql`${examSessions.startedAt} DESC`).limit(1);
+    return rows[0] ? toSessionRecord(rows[0]) : null;
+  }
+
   async findInProgressBySeat(seat: string): Promise<SessionRecord | null> {
     const rows = await this.db
       .select()
@@ -115,6 +141,27 @@ export class DrizzleSessionRepository implements SessionRepository {
       .update(examSessions)
       .set({ lastSeenAt: at, lastIp: ip })
       .where(eq(examSessions.id, id));
+  }
+
+  async updateEndsAt(id: string, endsAt: string): Promise<void> {
+    await this.db.update(examSessions).set({ endsAt }).where(eq(examSessions.id, id));
+  }
+
+  async releaseSeat(id: string): Promise<void> {
+    await this.db.update(examSessions).set({ seat: null }).where(and(
+      eq(examSessions.id, id),
+      eq(examSessions.status, 'in_progress'),
+    ));
+  }
+
+  async resetSession(id: string, keepAnswers: boolean): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await tx.update(examSessions).set({ status: 'reset', seat: null }).where(and(
+        eq(examSessions.id, id),
+        eq(examSessions.status, 'in_progress'),
+      ));
+      if (!keepAnswers) await tx.delete(answers).where(eq(answers.sessionId, id));
+    });
   }
 
   async listAnswers(sessionId: string): Promise<AnswerRecord[]> {

@@ -8,6 +8,7 @@ import {
   sqliteTable,
   text,
   unique,
+  uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 
 // SQLite schema for the school server (CBT-Database-Architecture section 4.2).
@@ -270,7 +271,9 @@ export const examSessions = sqliteTable(
       'sessions_status_check',
       sql`${table.status} IN ('in_progress','submitted','expired','reset')`,
     ),
-    unique('idx_sessions_sitting_student').on(table.sittingId, table.studentId),
+    uniqueIndex('idx_sessions_sitting_student')
+      .on(table.sittingId, table.studentId)
+      .where(sql`${table.status} = 'in_progress'`),
     index('idx_sessions_sitting').on(table.sittingId, table.status),
     index('idx_sessions_student').on(table.studentId),
     index('idx_sessions_token').on(table.tokenHash).where(sql`${table.status} = 'in_progress'`),

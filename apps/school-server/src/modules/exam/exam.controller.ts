@@ -9,7 +9,7 @@ import { SessionTokenGuard, type SessionHttpRequest } from './guards/session-tok
 import { parseAnswers, parseEvent, parseLogin, parseSubmit, type AnswersDto } from './dto/exam.dto';
 import type { AnswerChange } from './domain/types';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { CATALOG_REPOSITORY, type CatalogRepository } from './repositories/catalog.repository';
 import { PACK_REPOSITORY, type PackRepository } from './repositories/pack.repository';
 import { SESSION_REPOSITORY, type SessionRepository } from './repositories/session.repository';
@@ -193,7 +193,15 @@ export class ExamController {
     }
 
     const contents = await this.packImport.loadPack(pack.id);
-    const assetFile = contents.manifest.files.find((file) => file.path === `assets/${assetId}`);
+    // Pack assets are stored with their original extension (for example
+    // `assets/<asset-id>.png`) while questions refer to the extensionless id.
+    // Resolve only a manifest-listed path so the request cannot escape the pack.
+    const assetFile = contents.manifest.files.find((file) => {
+      if (!file.path.startsWith('assets/')) return false;
+      const name = file.path.slice('assets/'.length);
+      const extension = extname(name);
+      return name === assetId || (extension.length > 0 && name.slice(0, -extension.length) === assetId);
+    });
     if (!assetFile) {
       throw problem('NOT_FOUND', 'Asset not found in pack');
     }
@@ -201,8 +209,9 @@ export class ExamController {
     const assetPath = join(pack.dirPath, assetFile.path);
     const assetData = await readFile(assetPath);
 
+    const type = assetContentType(extname(assetFile.path).toLowerCase());
     return new StreamableFile(Buffer.from(assetData), {
-      type: 'application/octet-stream',
+      type,
       disposition: `inline`,
       length: assetData.length,
     });
@@ -239,6 +248,22 @@ export class ExamController {
     });
 
     return { status: 204 };
+  }
+}
+
+function assetContentType(extension: string): string {
+  switch (extension) {
+    case '.png': return 'image/png';
+    case '.jpg':
+    case '.jpeg': return 'image/jpeg';
+    case '.gif': return 'image/gif';
+    case '.webp': return 'image/webp';
+    case '.svg': return 'image/svg+xml';
+    case '.mp3': return 'audio/mpeg';
+    case '.wav': return 'audio/wav';
+    case '.ogg': return 'audio/ogg';
+    case '.mp4': return 'video/mp4';
+    default: return 'application/octet-stream';
   }
 }
 

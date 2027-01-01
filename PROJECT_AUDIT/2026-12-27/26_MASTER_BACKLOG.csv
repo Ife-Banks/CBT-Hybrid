@@ -1,0 +1,11 @@
+Task ID,Priority,Title,Category,Application,Effort,Milestone,Confidence,Acceptance Criteria
+R01,P0,Unify authenticated request principal,Security,cloud-api,L,Foundation,High,Authenticated controller e2e passes using session principal
+R02,P0,Enforce tenant scoped cloud exam operations,Security,cloud-api,XL,Foundation,High,Two-school isolation tests pass
+R03,P0,Declare and test route permissions,Security,cloud-api,L,Foundation,High,Every endpoint mapped and unauthorized role gets 403
+R04,P0,Secure and persist cloud sync contract,Integration,cloud-api+school-server,XL,Integration,High,Two-school durable signed retry-safe sync passes
+R05,P1,Build offline student exam client,Product,exam-client,XL,MVP,High,Chrome 109 offline exam lifecycle passes
+R06,P1,Build admin teacher parent vertical slices,Product,cloud-web,XL,MVP,High,Teacher publish admin release parent privacy journey passes
+R07,P1,Verify installer and recovery in Windows VM,Operations,installer+school-server,L,Hardening,High,Install upgrade rollback and replacement restore pass
+R08,P1,Reconcile specs and MVP decisions,Product,docs,M,Foundation,High,Canonical requirements and decisions recorded
+R09,P1,Complete release acceptance and operations controls,QA,ecosystem,L,Launch,High,Lab pilot and recovery/monitoring gates pass
+R10,P2,Complete invite claim and notification delivery if confirmed,Product,cloud-api+cloud-web,M,Post-foundation,Medium,Sandbox invite claim/delivery journey passes

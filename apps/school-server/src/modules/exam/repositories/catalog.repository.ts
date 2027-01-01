@@ -31,6 +31,7 @@ export interface CatalogRepository {
   }): Promise<void>;
 
   findSitting(id: string): Promise<SittingRecord | null>;
+  listSittings(limit: number): Promise<SittingRecord[]>;
   /** Open sittings for one class, newest window first. */
   listOpenSittingsForClass(classId: string): Promise<SittingRecord[]>;
   countOpenSittings(): Promise<number>;
@@ -50,6 +51,7 @@ export interface CatalogRepository {
   countClassRoster(classId: string): Promise<{ students: number; withActiveCode: number }>;
   openSitting(sittingId: string): Promise<void>;
   closeSitting(sittingId: string): Promise<void>;
+  addSittingExtraTime(sittingId: string, minutes: number): Promise<void>;
 
   findSeatByIp(ip: string): Promise<SeatRecord | null>;
   touchSeat(code: string, at: string, ip: string | null): Promise<void>;

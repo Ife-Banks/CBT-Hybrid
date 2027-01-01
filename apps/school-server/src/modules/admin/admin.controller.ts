@@ -9,12 +9,15 @@ import {
   HttpStatus,
   BadRequestException,
   Logger,
+  UseGuards,
 } from '@nestjs/common';
 import { AdminService } from './admin.service';
 import { SyncResult } from '../sync/sync.service';
 import { isConflictStrategy, type ConflictStrategy } from '../sync/domain/conflict-strategies';
+import { ConsoleAuthGuard } from '../console/console-auth.guard';
 
 @Controller('admin')
+@UseGuards(ConsoleAuthGuard)
 export class AdminController {
   private readonly logger = new Logger(AdminController.name);
   private readonly adminService: AdminService;

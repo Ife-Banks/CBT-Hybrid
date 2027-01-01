@@ -1,0 +1,17 @@
+flowchart LR
+  subgraph SS[school-server]
+    OB[outbox] --> SP[push events]
+    PU[pull roster and packs] --> DB[local SQLite and pack storage]
+    H[HMAC SyncSigner] --> HTTP[HttpClient]
+  end
+  subgraph CL[cloud-api]
+    LIFE[device lifecycle endpoints with SyncSignatureGuard]
+    DELTA[roster/pack/result SyncController]
+    CS[CloudSyncStore: process memory]
+    PG[PostgreSQL repositories]
+  end
+  HTTP --> LIFE
+  HTTP -. school delta calls .-> DELTA
+  DELTA --> CS
+  PG -. no demonstrated durable delta wiring .-> DELTA
+  Note[Source review: delta handler lacks an inspected signature guard and school scope]

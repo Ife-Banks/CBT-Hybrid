@@ -1,0 +1,624 @@
+{
+  "checkedAt": "2026-12-28T22:01:58.879Z",
+  "results": [
+    {
+      "path": "/",
+      "width": 320,
+      "scroll": 314,
+      "h1": 1,
+      "title": "A clear plan for school exam day | School CBT Platform",
+      "description": "Prepare assessments, organise a school lab sitting, review results, and share them with families when ready.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": [
+        {
+          "tag": "BUTTON",
+          "className": "",
+          "right": 357,
+          "text": "Parent"
+        },
+        {
+          "tag": "BUTTON",
+          "className": "",
+          "right": 477,
+          "text": "Platform Owner"
+        },
+        {
+          "tag": "svg",
+          "className": "",
+          "right": 362
+        },
+        {
+          "tag": "path",
+          "className": "",
+          "right": 361
+        },
+        {
+          "tag": "path",
+          "className": "",
+          "right": 361
+        },
+        {
+          "tag": "path",
+          "className": "",
+          "right": 358
+        },
+        {
+          "tag": "BUTTON",
+          "className": "",
+          "right": 597,
+          "text": "Invigilator"
+        },
+        {
+          "tag": "svg",
+          "className": "",
+          "right": 504
+        }
+      ]
+    },
+    {
+      "path": "/",
+      "width": 375,
+      "scroll": 368,
+      "h1": 1,
+      "title": "A clear plan for school exam day | School CBT Platform",
+      "description": "Prepare assessments, organise a school lab sitting, review results, and share them with families when ready.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": [
+        {
+          "tag": "BUTTON",
+          "className": "",
+          "right": 477,
+          "text": "Platform Owner"
+        },
+        {
+          "tag": "BUTTON",
+          "className": "",
+          "right": 597,
+          "text": "Invigilator"
+        },
+        {
+          "tag": "svg",
+          "className": "",
+          "right": 504
+        },
+        {
+          "tag": "rect",
+          "className": "",
+          "right": 498
+        },
+        {
+          "tag": "path",
+          "className": "",
+          "right": 501
+        },
+        {
+          "tag": "path",
+          "className": "",
+          "right": 498
+        },
+        {
+          "tag": "path",
+          "className": "",
+          "right": 498
+        },
+        {
+          "tag": "path",
+          "className": "",
+          "right": 492
+        }
+      ]
+    },
+    {
+      "path": "/",
+      "width": 390,
+      "scroll": 383,
+      "h1": 1,
+      "title": "A clear plan for school exam day | School CBT Platform",
+      "description": "Prepare assessments, organise a school lab sitting, review results, and share them with families when ready.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": [
+        {
+          "tag": "BUTTON",
+          "className": "",
+          "right": 477,
+          "text": "Platform Owner"
+        },
+        {
+          "tag": "BUTTON",
+          "className": "",
+          "right": 597,
+          "text": "Invigilator"
+        },
+        {
+          "tag": "svg",
+          "className": "",
+          "right": 504
+        },
+        {
+          "tag": "rect",
+          "className": "",
+          "right": 498
+        },
+        {
+          "tag": "path",
+          "className": "",
+          "right": 501
+        },
+        {
+          "tag": "path",
+          "className": "",
+          "right": 498
+        },
+        {
+          "tag": "path",
+          "className": "",
+          "right": 498
+        },
+        {
+          "tag": "path",
+          "className": "",
+          "right": 492
+        }
+      ]
+    },
+    {
+      "path": "/",
+      "width": 768,
+      "scroll": 754,
+      "h1": 1,
+      "title": "A clear plan for school exam day | School CBT Platform",
+      "description": "Prepare assessments, organise a school lab sitting, review results, and share them with families when ready.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/",
+      "width": 1024,
+      "scroll": 1009,
+      "h1": 1,
+      "title": "A clear plan for school exam day | School CBT Platform",
+      "description": "Prepare assessments, organise a school lab sitting, review results, and share them with families when ready.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": [
+        {
+          "tag": "BUTTON",
+          "className": "",
+          "right": 1080,
+          "text": "Invigilator"
+        },
+        {
+          "tag": "BUTTON",
+          "className": "",
+          "right": 1200,
+          "text": "Student"
+        },
+        {
+          "tag": "svg",
+          "className": "",
+          "right": 1115
+        },
+        {
+          "tag": "path",
+          "className": "",
+          "right": 1113
+        },
+        {
+          "tag": "path",
+          "className": "",
+          "right": 1112
+        },
+        {
+          "tag": "DIV",
+          "className": "workspace-mini-preview preview-school-admin",
+          "right": 1106,
+          "text": "School Admin workspace\nClasses\n8\nIl"
+        },
+        {
+          "tag": "DIV",
+          "className": "mini-preview-top",
+          "right": 1087,
+          "text": ""
+        },
+        {
+          "tag": "DIV",
+          "className": "mini-preview-title",
+          "right": 1087,
+          "text": "School Admin workspace"
+        }
+      ]
+    },
+    {
+      "path": "/",
+      "width": 1280,
+      "scroll": 1265,
+      "h1": 1,
+      "title": "A clear plan for school exam day | School CBT Platform",
+      "description": "Prepare assessments, organise a school lab sitting, review results, and share them with families when ready.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": [
+        {
+          "tag": "BUTTON",
+          "className": "",
+          "right": 1334,
+          "text": "Student"
+        }
+      ]
+    },
+    {
+      "path": "/",
+      "width": 1440,
+      "scroll": 1425,
+      "h1": 1,
+      "title": "A clear plan for school exam day | School CBT Platform",
+      "description": "Prepare assessments, organise a school lab sitting, review results, and share them with families when ready.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": [],
+      "sectionLayout": [
+        {
+          "index": 1,
+          "id": "(none)",
+          "className": "desk-hero public-container !mx-auto !grid !w-[calc(100%-clamp(40px,8vw,150px))] !max-w-[1600px] !min-h-[680px] !grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)] !items-center !gap-[clamp(34px,4vw,72px)] !py-[104px] max-[1100px]:max-[901px]:!min-h-[610px] max-[1100px]:max-[901px]:!w-[calc(100%-64px)] max-[1100px]:max-[901px]:!grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] max-[1100px]:max-[901px]:!gap-[30px] max-[1100px]:max-[901px]:!py-20 max-[900px]:!w-[calc(100%-48px)] max-[900px]:!min-h-0 max-[900px]:!grid-cols-1 max-[900px]:!gap-8 max-[900px]:!py-16 max-[600px]:!w-[calc(100%-36px)] max-[600px]:!gap-[22px] max-[600px]:!py-[46px]",
+          "top": 83,
+          "height": 1035,
+          "nextGap": 61
+        },
+        {
+          "index": 2,
+          "id": "workspaces",
+          "className": "desk-workspaces",
+          "top": 1179,
+          "height": 995,
+          "nextGap": 0
+        },
+        {
+          "index": 3,
+          "id": "prepare",
+          "className": "question-story public-container",
+          "top": 2174,
+          "height": 645,
+          "nextGap": 0
+        },
+        {
+          "index": 4,
+          "id": "(none)",
+          "className": "capability-showcase",
+          "top": 2819,
+          "height": 673,
+          "nextGap": 0
+        },
+        {
+          "index": 5,
+          "id": "offline-story",
+          "className": "offline-story",
+          "top": 3492,
+          "height": 1648,
+          "nextGap": 0
+        },
+        {
+          "index": 6,
+          "id": "review",
+          "className": "review-showcase",
+          "top": 5139,
+          "height": 980,
+          "nextGap": 741
+        },
+        {
+          "index": 7,
+          "id": "questions",
+          "className": "public-container public-section public-faq",
+          "top": 6860,
+          "height": 633,
+          "nextGap": 0
+        },
+        {
+          "index": 8,
+          "id": "(none)",
+          "className": "closing-band",
+          "top": 7493,
+          "height": 280,
+          "nextGap": null
+        }
+      ]
+    },
+    {
+      "path": "/",
+      "width": 1920,
+      "scroll": 1905,
+      "h1": 1,
+      "title": "A clear plan for school exam day | School CBT Platform",
+      "description": "Prepare assessments, organise a school lab sitting, review results, and share them with families when ready.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/features",
+      "width": 320,
+      "scroll": 312,
+      "h1": 1,
+      "title": "Assessment tools for your whole school | School CBT Platform",
+      "description": "Explore question banks, exam planning, local delivery, essay marking, parent results, and school administration in School CBT Platform.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/features",
+      "width": 375,
+      "scroll": 360,
+      "h1": 1,
+      "title": "Assessment tools for your whole school | School CBT Platform",
+      "description": "Explore question banks, exam planning, local delivery, essay marking, parent results, and school administration in School CBT Platform.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/features",
+      "width": 390,
+      "scroll": 375,
+      "h1": 1,
+      "title": "Assessment tools for your whole school | School CBT Platform",
+      "description": "Explore question banks, exam planning, local delivery, essay marking, parent results, and school administration in School CBT Platform.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/features",
+      "width": 768,
+      "scroll": 753,
+      "h1": 1,
+      "title": "Assessment tools for your whole school | School CBT Platform",
+      "description": "Explore question banks, exam planning, local delivery, essay marking, parent results, and school administration in School CBT Platform.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/features",
+      "width": 1024,
+      "scroll": 1009,
+      "h1": 1,
+      "title": "Assessment tools for your whole school | School CBT Platform",
+      "description": "Explore question banks, exam planning, local delivery, essay marking, parent results, and school administration in School CBT Platform.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/features",
+      "width": 1280,
+      "scroll": 1265,
+      "h1": 1,
+      "title": "Assessment tools for your whole school | School CBT Platform",
+      "description": "Explore question banks, exam planning, local delivery, essay marking, parent results, and school administration in School CBT Platform.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/features",
+      "width": 1440,
+      "scroll": 1425,
+      "h1": 1,
+      "title": "Assessment tools for your whole school | School CBT Platform",
+      "description": "Explore question banks, exam planning, local delivery, essay marking, parent results, and school administration in School CBT Platform.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/features",
+      "width": 1920,
+      "scroll": 1905,
+      "h1": 1,
+      "title": "Assessment tools for your whole school | School CBT Platform",
+      "description": "Explore question banks, exam planning, local delivery, essay marking, parent results, and school administration in School CBT Platform.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/how-it-works",
+      "width": 320,
+      "scroll": 312,
+      "h1": 1,
+      "title": "How school assessments work | School CBT Platform",
+      "description": "Follow school setup, exam preparation, local lab delivery, result syncing, teacher review, and parent release.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/how-it-works",
+      "width": 375,
+      "scroll": 360,
+      "h1": 1,
+      "title": "How school assessments work | School CBT Platform",
+      "description": "Follow school setup, exam preparation, local lab delivery, result syncing, teacher review, and parent release.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/how-it-works",
+      "width": 390,
+      "scroll": 375,
+      "h1": 1,
+      "title": "How school assessments work | School CBT Platform",
+      "description": "Follow school setup, exam preparation, local lab delivery, result syncing, teacher review, and parent release.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/how-it-works",
+      "width": 768,
+      "scroll": 753,
+      "h1": 1,
+      "title": "How school assessments work | School CBT Platform",
+      "description": "Follow school setup, exam preparation, local lab delivery, result syncing, teacher review, and parent release.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/how-it-works",
+      "width": 1024,
+      "scroll": 1009,
+      "h1": 1,
+      "title": "How school assessments work | School CBT Platform",
+      "description": "Follow school setup, exam preparation, local lab delivery, result syncing, teacher review, and parent release.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/how-it-works",
+      "width": 1280,
+      "scroll": 1265,
+      "h1": 1,
+      "title": "How school assessments work | School CBT Platform",
+      "description": "Follow school setup, exam preparation, local lab delivery, result syncing, teacher review, and parent release.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/how-it-works",
+      "width": 1440,
+      "scroll": 1425,
+      "h1": 1,
+      "title": "How school assessments work | School CBT Platform",
+      "description": "Follow school setup, exam preparation, local lab delivery, result syncing, teacher review, and parent release.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/how-it-works",
+      "width": 1920,
+      "scroll": 1905,
+      "h1": 1,
+      "title": "How school assessments work | School CBT Platform",
+      "description": "Follow school setup, exam preparation, local lab delivery, result syncing, teacher review, and parent release.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/use-cases",
+      "width": 320,
+      "scroll": 312,
+      "h1": 1,
+      "title": "A workspace for every school role | School CBT Platform",
+      "description": "See the intended workflows for School Admins, teachers, parents, invigilators, and Platform Owners using School CBT Platform.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/use-cases",
+      "width": 375,
+      "scroll": 360,
+      "h1": 1,
+      "title": "A workspace for every school role | School CBT Platform",
+      "description": "See the intended workflows for School Admins, teachers, parents, invigilators, and Platform Owners using School CBT Platform.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/use-cases",
+      "width": 390,
+      "scroll": 375,
+      "h1": 1,
+      "title": "A workspace for every school role | School CBT Platform",
+      "description": "See the intended workflows for School Admins, teachers, parents, invigilators, and Platform Owners using School CBT Platform.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/use-cases",
+      "width": 768,
+      "scroll": 753,
+      "h1": 1,
+      "title": "A workspace for every school role | School CBT Platform",
+      "description": "See the intended workflows for School Admins, teachers, parents, invigilators, and Platform Owners using School CBT Platform.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/use-cases",
+      "width": 1024,
+      "scroll": 1009,
+      "h1": 1,
+      "title": "A workspace for every school role | School CBT Platform",
+      "description": "See the intended workflows for School Admins, teachers, parents, invigilators, and Platform Owners using School CBT Platform.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/use-cases",
+      "width": 1280,
+      "scroll": 1265,
+      "h1": 1,
+      "title": "A workspace for every school role | School CBT Platform",
+      "description": "See the intended workflows for School Admins, teachers, parents, invigilators, and Platform Owners using School CBT Platform.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/use-cases",
+      "width": 1440,
+      "scroll": 1425,
+      "h1": 1,
+      "title": "A workspace for every school role | School CBT Platform",
+      "description": "See the intended workflows for School Admins, teachers, parents, invigilators, and Platform Owners using School CBT Platform.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    },
+    {
+      "path": "/use-cases",
+      "width": 1920,
+      "scroll": 1905,
+      "h1": 1,
+      "title": "A workspace for every school role | School CBT Platform",
+      "description": "See the intended workflows for School Admins, teachers, parents, invigilators, and Platform Owners using School CBT Platform.",
+      "unnamed": 0,
+      "minimumTextPx": 12,
+      "overflowElements": []
+    }
+  ],
+  "interactions": [
+    "skip-link keyboard order",
+    "mobile menu",
+    "Escape and focus restoration",
+    "demo tab keyboard navigation",
+    "workspace tab keyboard navigation",
+    "connection simulation odd-order state transitions",
+    "student local-client disclosure",
+    "sample answer and review",
+    "permission matrix role selector",
+    "offline story Previous and Next controls",
+    "scroll progress line",
+    "FAQ expansion"
+  ],
+  "reducedMotion": "complete content and screenshot captured",
+  "noJavaScript": "complete semantic content and screenshot captured",
+  "linkChecks": 61,
+  "errors": []
+}

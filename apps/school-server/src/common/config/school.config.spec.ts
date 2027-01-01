@@ -2,13 +2,17 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { EXAM_PACK_FOLDERS, loadSchoolEnv } from './school.config';
 import { SchoolConfigService } from './school-config.service';
 
-const touched: string[] = [];
+const touched = new Map<string, string | undefined>();
 function setEnv(key: string, value: string): void {
-  if (!touched.includes(key)) touched.push(key);
+  if (!touched.has(key)) touched.set(key, process.env[key]);
   process.env[key] = value;
 }
 afterEach(() => {
-  for (const key of touched.splice(0)) delete process.env[key];
+  for (const [key, value] of touched) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  touched.clear();
 });
 
 describe('loadSchoolEnv', () => {
@@ -53,5 +57,23 @@ describe('SchoolConfigService.port', () => {
   it('prefers SCHOOL_SERVER_PORT when set', () => {
     setEnv('SCHOOL_SERVER_PORT', '8123');
     expect(new SchoolConfigService().port).toBe(8123);
+  });
+});
+
+describe('SchoolConfigService.ticketSigningSecret', () => {
+  it('uses a process-local random secret in production when no secret is configured', () => {
+    setEnv('NODE_ENV', 'production');
+    setEnv('TICKET_SIGNING_SECRET', '');
+    const first = new SchoolConfigService().ticketSigningSecret;
+    const service = new SchoolConfigService();
+    expect(first).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(service.ticketSigningSecret).toBe(service.ticketSigningSecret);
+    expect(service.ticketSigningSecret).not.toBe(first);
+  });
+
+  it('uses an explicitly configured production secret', () => {
+    setEnv('NODE_ENV', 'production');
+    setEnv('TICKET_SIGNING_SECRET', 'configured-production-secret');
+    expect(new SchoolConfigService().ticketSigningSecret).toBe('configured-production-secret');
   });
 });

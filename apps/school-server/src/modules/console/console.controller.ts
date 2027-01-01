@@ -15,7 +15,7 @@ import { problem } from '../../common/http/problem';
 import { ConsoleAuditService } from '../audit/console-audit.service';
 import { ConsoleAuthGuard, consoleTokenFrom, type ConsoleRequest } from './console-auth.guard';
 import { ConsoleService } from './console.service';
-import { parseLogin, parsePinChange, parsePinReset } from './dto/console.dto';
+import { parseActionReason, parseExtraTime, parseLogin, parseOpenSitting, parsePinChange, parsePinReset, parseResetSession } from './dto/console.dto';
 
 /**
  * Invigilator Console API (API spec section 17).
@@ -83,6 +83,16 @@ export class ConsoleController {
     return this.consoleService.getOverview();
   }
 
+  /** `GET /sittings` - local schedule and current status. */
+  @Get('sittings')
+  async sittings(@Query('limit') limit?: string) {
+    const parsed = limit ? Number(limit) : 100;
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 200) {
+      throw problem('BAD_REQUEST', 'limit must be a whole number between 1 and 200');
+    }
+    return this.consoleService.listSittings(parsed);
+  }
+
   /** `GET /audit` - newest-first local audit trail. */
   @Get('audit')
   @ApiOperation({ summary: 'Recent console, sitting, backup and update actions' })
@@ -96,16 +106,55 @@ export class ConsoleController {
     return this.consoleService.getSitting(id);
   }
 
+  /** `GET /sittings/:id/sessions` - live progress rows for the invigilator. */
+  @Get('sittings/:id/sessions')
+  async sittingSessions(@Param('id') id: string, @Query('limit') limit?: string) {
+    const parsed = limit ? Number(limit) : 200;
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 500) {
+      throw problem('BAD_REQUEST', 'limit must be a whole number between 1 and 500');
+    }
+    return this.consoleService.listSittingSessions(id, parsed);
+  }
+
   /** `POST /sittings/:id/open` - open a sitting. */
   @Post('sittings/:id/open')
-  async openSitting(@Param('id') id: string, @Req() request: ConsoleRequest) {
-    return this.consoleService.openSitting(id, request.console?.label ?? 'console');
+  async openSitting(@Param('id') id: string, @Body() body: unknown, @Req() request: ConsoleRequest) {
+    const dto = parseOpenSitting(body);
+    return this.consoleService.openSitting(id, request.console?.label ?? 'console', dto.override_reason);
   }
 
   /** `POST /sittings/:id/close` - close a sitting. */
   @Post('sittings/:id/close')
   async closeSitting(@Param('id') id: string, @Req() request: ConsoleRequest) {
     return this.consoleService.closeSitting(id, request.console?.label ?? 'console');
+  }
+
+  /** `POST /sittings/:id/extra-time` - add time to the whole open room. */
+  @Post('sittings/:id/extra-time')
+  async sittingExtraTime(@Param('id') id: string, @Body() body: unknown, @Req() request: ConsoleRequest) {
+    const dto = parseExtraTime(body);
+    return this.consoleService.addSittingExtraTime(id, dto.minutes, dto.reason, request.console?.label ?? 'console');
+  }
+
+  /** `POST /sessions/:id/extra-time` - add time to one live session. */
+  @Post('sessions/:id/extra-time')
+  async sessionExtraTime(@Param('id') id: string, @Body() body: unknown, @Req() request: ConsoleRequest) {
+    const dto = parseExtraTime(body);
+    return this.consoleService.addSessionExtraTime(id, dto.minutes, dto.reason, request.console?.label ?? 'console');
+  }
+
+  /** `POST /sessions/:id/release-seat` - let a student continue on another PC. */
+  @Post('sessions/:id/release-seat')
+  async releaseSeat(@Param('id') id: string, @Body() body: unknown, @Req() request: ConsoleRequest) {
+    const dto = parseActionReason(body);
+    return this.consoleService.releaseSessionSeat(id, dto.reason, request.console?.label ?? 'console');
+  }
+
+  /** `POST /sessions/:id/reset` - close the current run and allow another start. */
+  @Post('sessions/:id/reset')
+  async resetSession(@Param('id') id: string, @Body() body: unknown, @Req() request: ConsoleRequest) {
+    const dto = parseResetSession(body);
+    return this.consoleService.resetSession(id, dto.keep_answers, dto.reason, request.console?.label ?? 'console');
   }
 }
 

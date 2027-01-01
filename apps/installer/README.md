@@ -176,19 +176,18 @@ until a certificate is available.
 
 ## Not yet implemented (deferred M12 items)
 
-- The cloud side of backups: `PUT /sync/v1/backups/:name` and
-  `GET /sync/v1/backups/latest` (API spec 13.9). A spare PC with no local backup
-  therefore cannot be recovered from the cloud yet; use the second backup
-  location as the off-machine copy.
 - Automated install tests on Windows 10/11 VMs with Defender and a third-party
   antivirus (the section M12 acceptance tests). The update rollback and the
   restore helper in particular still have to be exercised on a VM.
-- The console's Apply and Restore buttons (the invigilator console UI is a later
-  milestone); the update, backup and restore endpoints are reachable directly for
-  now.
 - The QR code on the `/setup` page. The page itself, the console PIN, the second
   backup path and activation are implemented; the server address and the lab
   shortcut downloads stand in for the QR code for now.
+
+The authenticated invigilator console now exposes update check/download/apply,
+backup and restore controls, three-second session progress polling, whole-room
+and per-student extra time, and seat release. Update and restore requests still
+rely on the server-side sitting guards and Windows elevation helpers described
+above.
 
 ## Verifying the bundle
 

@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { students } from '../../shared/database/schema';
@@ -36,6 +36,7 @@ import { SyncScopeService } from './sync-scope.service';
 
 /** Records handled per commit group during a pull. */
 export const SYNC_BATCH_SIZE = 200;
+const SYNC_SCHEDULER_POLL_MS = 15_000;
 
 export interface SyncResult {
   pushed: number;
@@ -112,9 +113,10 @@ interface PullCounters {
  * offline keeps serving exams.
  */
 @Injectable()
-export class SyncService implements OnModuleInit {
+export class SyncService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(SyncService.name);
   private syncInProgress = false;
+  private scheduler: NodeJS.Timeout | null = null;
 
   constructor(
     @Inject(OUTBOX_REPOSITORY) private readonly outboxRepo: OutboxRepository,
@@ -150,6 +152,29 @@ export class SyncService implements OnModuleInit {
       this.logger.warn(
         `Could not recover interrupted sync runs: ${error instanceof Error ? error.message : String(error)}`,
       );
+    }
+    this.scheduler = setInterval(() => void this.runScheduledSync(), SYNC_SCHEDULER_POLL_MS);
+    this.scheduler.unref?.();
+  }
+
+  onModuleDestroy(): void {
+    if (this.scheduler) clearInterval(this.scheduler);
+    this.scheduler = null;
+  }
+
+  /** One scheduler tick. It reads activation cadence every time so reactivation
+   * and cloud-side interval changes take effect without a process restart. */
+  async runScheduledSync(now = Date.now()): Promise<void> {
+    if (this.config.isOfflineMode() || this.syncInProgress) return;
+    const intervalSeconds = await this.scope.getSyncIntervalSeconds();
+    if (intervalSeconds === null) return;
+    const lastSync = await this.scope.getState('last_sync_at');
+    const lastSyncMs = lastSync ? Date.parse(lastSync) : 0;
+    if (Number.isFinite(lastSyncMs) && now - lastSyncMs < intervalSeconds * 1_000) return;
+    try {
+      await this.sync();
+    } catch (error) {
+      this.logger.warn(`Scheduled sync failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -217,8 +242,8 @@ export class SyncService implements OnModuleInit {
         total: pulledPacks,
       });
 
-      // Only advance the delta watermark once the pull phases are done.
-      await this.scope.setState('last_sync_at', new Date().toISOString());
+      // Keep failed cycles eligible for retry on the next scheduler tick.
+      if (errors.length === 0) await this.scope.setState('last_sync_at', new Date().toISOString());
 
       this.logger.log(
         `Sync ${syncId} complete: pushed ${pushed}, pulled roster ${pulledRoster}, pulled packs ${pulledPacks}, ` +

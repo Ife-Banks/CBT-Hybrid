@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { dirname, join, resolve } from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { EXAM_PACK_FOLDERS, SchoolEnv, loadSchoolEnv } from './school-config';
 
 /** Placeholder secret used outside production when `TICKET_SIGNING_SECRET` is unset. */
@@ -9,6 +10,7 @@ const DEV_TICKET_SIGNING_SECRET = 'development-only-ticket-secret-do-not-use';
 @Injectable()
 export class SchoolConfigService {
   private readonly env: SchoolEnv;
+  private readonly ephemeralProductionTicketSecret = randomBytes(32).toString('base64url');
 
   constructor() {
     this.env = loadSchoolEnv(process.env);
@@ -38,12 +40,12 @@ export class SchoolConfigService {
   }
 
   /**
-   * Secret for signing login tickets. Falls back to a development-only value so
-   * the server starts without configuration; production must set
-   * `TICKET_SIGNING_SECRET`.
+   * Secret for signing login tickets. Production gets a cryptographically random
+   * process-local fallback when no secret is configured; a restart invalidates
+   * any still-live pre-start tickets, which is safe for the 15-minute ticket.
    */
   get ticketSigningSecret(): string {
-    return this.env.TICKET_SIGNING_SECRET ?? DEV_TICKET_SIGNING_SECRET;
+    return this.env.TICKET_SIGNING_SECRET ?? (this.isProduction ? this.ephemeralProductionTicketSecret : DEV_TICKET_SIGNING_SECRET);
   }
 
   /** Absolute path of the data directory. */

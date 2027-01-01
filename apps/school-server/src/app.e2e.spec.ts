@@ -78,4 +78,15 @@ describe('school-server foundation (e2e)', () => {
     expect(res.body.code).toBe('NOT_FOUND');
     expect(res.body.request_id).toBeTruthy();
   });
+
+  it('requires a console session for admin and sync controls', async () => {
+    await request(app.getHttpServer()).get('/admin/status').expect(401);
+    await request(app.getHttpServer()).get('/api/v1/sync/status').expect(401);
+    await request(app.getHttpServer()).post('/api/v1/sync/trigger').expect(401);
+    await request(app.getHttpServer()).get('/api/v1/console/sittings/sit-1/sessions').expect(401);
+    await request(app.getHttpServer()).post('/api/v1/console/sittings/sit-1/extra-time').send({ minutes: 5, reason: 'Test reason' }).expect(401);
+    await request(app.getHttpServer()).post('/api/v1/console/sessions/session-1/extra-time').send({ minutes: 5, reason: 'Test reason' }).expect(401);
+    await request(app.getHttpServer()).post('/api/v1/console/sessions/session-1/release-seat').send({ reason: 'Test reason' }).expect(401);
+    await request(app.getHttpServer()).post('/api/v1/console/sessions/session-1/reset').send({ reason: 'Test reason', keep_answers: true }).expect(401);
+  });
 });

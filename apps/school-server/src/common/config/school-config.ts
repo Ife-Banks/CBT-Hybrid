@@ -28,7 +28,8 @@ export const SchoolEnvSchema = z.object({
   BODY_LIMIT: z.string().default('10mb'),
   /**
    * HMAC secret for the short-lived login ticket (API spec 16.1). Optional so
-   * development works out of the box; production must set it.
+   * development works out of the box; production should set it so login
+   * tickets remain verifiable across a process restart.
    */
   TICKET_SIGNING_SECRET: optionalSecret,
   cloudSyncUrl: z.string().url().optional(),

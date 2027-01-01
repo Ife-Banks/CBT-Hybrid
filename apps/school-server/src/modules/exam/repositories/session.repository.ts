@@ -15,6 +15,10 @@ export interface SessionRepository {
   findByTokenHash(tokenHash: string): Promise<SessionRecord | null>;
 
   /** The live session for a student in one sitting, if any. */
+  listInProgressBySitting(sittingId: string): Promise<SessionRecord[]>;
+  /** All sessions for the console live view, newest activity first. */
+  listSessionsBySitting(sittingId: string): Promise<SessionRecord[]>;
+  findLatestResetBySittingAndStudent(sittingId: string, studentId: string): Promise<SessionRecord | null>;
   findInProgressBySittingAndStudent(
     sittingId: string,
     studentId: string,
@@ -30,6 +34,9 @@ export interface SessionRepository {
   /** Rotate the session token (student moved PC or recovered a frozen one). */
   rotateToken(id: string, tokenHash: string, at: string, ip: string | null): Promise<void>;
   touch(id: string, at: string, ip: string | null): Promise<void>;
+  updateEndsAt(id: string, endsAt: string): Promise<void>;
+  releaseSeat(id: string): Promise<void>;
+  resetSession(id: string, keepAnswers: boolean): Promise<void>;
 
   listAnswers(sessionId: string): Promise<AnswerRecord[]>;
   /**
